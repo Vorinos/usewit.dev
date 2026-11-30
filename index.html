@@ -34,6 +34,8 @@ a{color:#fff}
 .veil{background:radial-gradient(ellipse 400px 165px at 50% calc(50% - 22px),rgba(4,4,5,.62) 0%,rgba(4,4,5,0) 100%),linear-gradient(180deg,rgba(4,4,5,0) 78%,rgba(4,4,5,.7) 100%)}
 .grain{background-image:url(/assets/grain.png);background-size:200px 200px;opacity:.035}
 .home{position:absolute;z-index:2;top:22px;left:50%;transform:translateX(-50%);display:flex;color:#fff}
+.behind{position:absolute;z-index:2;top:22px;right:28px;height:30px;display:flex;align-items:center;font-size:13px;color:rgba(255,255,255,.8);text-decoration:none;transition:color .15s ease}
+.behind:hover{color:#fff}
 main{position:relative;z-index:1;flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:96px 24px 150px;text-align:center}
 h1{margin:0;font-size:28px;line-height:1.25;font-weight:500;letter-spacing:-.025em;text-wrap:balance;background:linear-gradient(90deg,#fff 0%,#fff 48%,rgba(255,255,255,.52) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .btns{margin-top:26px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
@@ -74,6 +76,7 @@ a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <a href="/" class="home" aria-label="Wit">
 <img src="/assets/mark-film.png" alt="" width="30" height="30">
 </a>
+<a href="/behind/" class="behind">Behind Wit</a>
 
 <main>
 <h1 class="rise">A second brain for your notes and AI chats</h1>

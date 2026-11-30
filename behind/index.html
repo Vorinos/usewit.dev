@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Behind Wit</title>
+<meta name="description" content="Your brain has about 86 billion nerve cells. Our galaxy has somewhere between 100 and 400 billion stars. The brain keeps making new connections for as long as you learn, and yet it lets go of most…">
+<meta name="theme-color" content="#040405">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="canonical" href="https://usewit.dev/behind/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://usewit.dev/behind/">
+<meta property="og:title" content="Behind Wit">
+<meta property="og:description" content="Your brain has about 86 billion nerve cells. Our galaxy has somewhere between 100 and 400 billion stars. The brain keeps making new connections for as long as you learn, and yet it lets go of most…">
+<meta property="og:image" content="https://usewit.dev/assets/og-film.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wit mark over a swirling soap film">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+*{box-sizing:border-box}
+html{background:#040405;scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+body{margin:0;color:#fff;font-family:'Geist',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-feature-settings:'ss01'}
+a{color:#fff}
+a:focus-visible,button:focus-visible,svg:focus-visible,summary:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:2px}
+::selection{background:rgba(255,255,255,.22)}
+.mono{font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace}
+
+/* the sky: a galaxy drawn per pixel behind everything (see the script at the end). Without WebGL, a faint gradient */
+#sky{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;opacity:0;transition:opacity 1.8s ease}
+#sky.on{opacity:1}
+.nogl #sky{display:none}
+.nogl body{background:radial-gradient(ellipse 90% 55% at 50% 38%,rgba(52,62,110,.16),rgba(4,4,5,0) 70%) fixed,radial-gradient(ellipse 80% 40% at 50% 100%,rgba(110,46,72,.10),rgba(4,4,5,0) 70%) fixed,#040405}
+
+/* the bar */
+.bar{position:fixed;z-index:20;top:0;left:0;right:0;height:74px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;pointer-events:none}
+.bar::before{content:"";position:absolute;inset:0 0 -26px;background:linear-gradient(180deg,rgba(4,4,5,.94) 0%,rgba(4,4,5,.78) 52%,rgba(4,4,5,0) 100%);opacity:0;transition:opacity .4s ease;pointer-events:none}
+.bar.shade::before{opacity:1}
+.bar>*{pointer-events:auto;position:relative}
+.home{position:absolute!important;left:50%;top:22px;transform:translateX(-50%);display:flex}
+.home img{display:block}
+.blink{display:inline-flex;align-items:center;gap:7px;height:30px;font-size:13px;color:rgba(255,255,255,.8);text-decoration:none;transition:color .15s ease;background:none;border:0;padding:0;font-family:inherit;cursor:pointer}
+.blink:hover{color:#fff}
+.toc{max-width:calc(50vw - 72px)}
+.toc .n{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.06em;color:rgba(255,255,255,.5)}
+.toc .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.toc svg{flex:none;opacity:.6;transition:transform .2s ease}
+.toc[aria-expanded="true"] svg{transform:rotate(180deg)}
+.prog{position:absolute!important;left:0;right:0;top:0;height:1px;pointer-events:none}
+.prog i{position:absolute;inset:0;background:rgba(255,255,255,.5);transform-origin:0 50%;transform:scaleX(0)}
+.menu{position:absolute;top:62px;left:20px;width:min(360px,calc(100vw - 40px));max-height:min(70vh,560px);overflow:auto;margin:0;padding:8px;list-style:none;background:#0a0a0d;border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 30px 80px rgba(0,0,0,.7);opacity:0;transform:translateY(-4px);visibility:hidden;transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s}
+.menu.open{opacity:1;transform:none;visibility:visible;transition:opacity .18s ease,transform .18s ease}
+.menu a{display:grid;grid-template-columns:30px 1fr;gap:6px;align-items:baseline;padding:9px 12px;border-radius:10px;font-size:13.5px;line-height:1.35;color:rgba(255,255,255,.78);text-decoration:none}
+.menu a:hover,.menu a:focus-visible{background:rgba(255,255,255,.06);color:#fff;outline:none}
+.menu a[aria-current="true"]{color:#fff}
+.menu a span{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:rgba(255,255,255,.42)}
+
+/* the hero */
+main{position:relative;z-index:1}
+.hero{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:110px 24px 150px}
+.kicker{margin:0;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.58)}
+.hero h1{margin:20px 0 0;font-size:clamp(46px,7vw,88px);line-height:1;font-weight:500;letter-spacing:-.05em;padding:0 .04em .06em;background:linear-gradient(90deg,#fff 0%,#fff 48%,rgba(255,255,255,.55) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.lede{max-width:520px;margin:24px auto 0;font-size:17px;line-height:1.55;color:rgba(255,255,255,.74);text-wrap:balance}
+.meta{position:absolute;left:0;right:0;bottom:34px;margin:0;display:flex;flex-direction:column;align-items:center;gap:12px;font-family:'Geist Mono',ui-monospace,monospace;font-size:10.5px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+.meta svg{opacity:.7}
+.rise{animation:rise 1.1s cubic-bezier(.2,.7,.2,1) both}.d1{animation-delay:.12s}.d2{animation-delay:.24s}.d3{animation-delay:.5s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* the long read */
+.sec{position:relative;padding:min(30vh,260px) 24px 0}
+.sec:first-child{padding-top:min(14vh,120px)}
+.col{max-width:660px;margin:0 auto}
+.head{display:flex;align-items:baseline;gap:18px;margin:0 auto;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;font-weight:500;letter-spacing:.2em;text-transform:uppercase}
+.head .num{color:#fff;letter-spacing:.08em}
+.head .kick{color:rgba(255,255,255,.52)}
+h2,h2.col{margin:20px auto 34px;font-size:clamp(30px,3.4vw,42px);line-height:1.1;font-weight:500;letter-spacing:-.035em;text-wrap:balance}
+.prose p{margin:0 0 1.2em;font-size:17.5px;line-height:1.7;color:rgba(255,255,255,.8);letter-spacing:-.003em;text-wrap:pretty}
+.prose p:last-child{margin-bottom:0}
+.prose a,.sources .cite a,.cap a{color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,.32);text-decoration-thickness:1px;text-underline-offset:3px;transition:text-decoration-color .15s ease}
+.prose a:hover,.sources .cite a:hover,.cap a:hover{text-decoration-color:#fff}
+.prose em{font-style:italic}
+.prose strong{font-weight:600;color:#fff}
+.block+.block{margin-top:1.2em}
+
+.pull{max-width:660px;margin:76px auto;padding:0;font-size:clamp(24px,2.7vw,31px);line-height:1.3;font-weight:500;letter-spacing:-.028em;text-wrap:balance;color:#fff}
+.pull p{margin:0;background:linear-gradient(90deg,#fff 0%,#fff 55%,rgba(255,255,255,.6) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+
+/* figures: a plate the size the picture will be, so nothing jumps; if the picture never comes, only its words stay */
+.fig{max-width:780px;margin:64px auto}
+.fig.wide{max-width:1100px}
+.plate{position:relative;aspect-ratio:var(--ratio,3/2);border-radius:6px;overflow:hidden;background:rgba(255,255,255,.028);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+.plate.fit{background:none;box-shadow:none}
+.plate img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .7s ease}
+.plate img.in{opacity:1}
+.fig.gone .plate{display:none}
+.fig.gone figcaption{margin-top:0;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+figcaption{max-width:660px;margin:16px 0 0}
+.fig.wide figcaption{margin-left:auto;margin-right:auto}
+.cap{margin:0;font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;line-height:1.6;color:rgba(255,255,255,.64)}
+.cap em{font-style:italic}
+.credit{margin:6px 0 0;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;line-height:1.55;color:rgba(255,255,255,.42)}
+.credit a{color:rgba(255,255,255,.6);text-decoration:none;border-bottom:1px solid rgba(255,255,255,.18)}
+.credit a:hover{color:#fff;border-bottom-color:rgba(255,255,255,.6)}
+.credit .sep{margin:0 .55em;opacity:.6}
+
+/* the chart */
+.chart{max-width:780px;margin:64px auto}
+.chart .plot{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.chart text{font-family:'Geist Mono',ui-monospace,monospace;font-size:10.5px;fill:rgba(255,255,255,.46)}
+.chart text.lab{fill:rgba(255,255,255,.82)}
+.chart text.ttl{fill:rgba(255,255,255,.56);letter-spacing:.04em}
+.chart .read{position:absolute;top:0;right:0;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:rgba(255,255,255,.5);text-align:right;line-height:1.5;pointer-events:none}
+.chart .read b{display:block;font-family:'Geist',ui-sans-serif,system-ui,sans-serif;font-size:17px;font-weight:500;color:#fff;letter-spacing:-.01em}
+.data{margin-top:10px;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:rgba(255,255,255,.45)}
+.data summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px}
+.data summary::-webkit-details-marker{display:none}
+.data summary:hover{color:#fff}
+.data table{margin-top:10px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.data th,.data td{padding:5px 22px 5px 0;text-align:left;font-weight:400;border-top:1px solid rgba(255,255,255,.07);color:rgba(255,255,255,.66)}
+.data th{color:rgba(255,255,255,.42)}
+
+/* the film strip */
+.film{max-width:780px;margin:64px auto}
+.film canvas{display:block;width:100%;height:clamp(72px,9vw,100px);border-radius:4px;cursor:crosshair}
+.film .scale{position:relative;height:30px;margin-top:2px;font-family:'Geist Mono',ui-monospace,monospace;font-size:10.5px;color:rgba(255,255,255,.46)}
+.film .scale span{position:absolute;top:0;padding-top:9px;transform:translateX(-50%);white-space:nowrap}
+.film .scale span::before{content:"";position:absolute;left:50%;top:0;width:1px;height:5px;background:rgba(255,255,255,.3)}
+.film .scale span:first-child{transform:none}.film .scale span:first-child::before{left:0}
+.film .scale span:last-child{transform:translateX(-100%)}.film .scale span:last-child::before{left:auto;right:0}
+.film .at{position:absolute;top:-24px;transform:translateX(-50%);font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:#fff;opacity:0;transition:opacity .15s;pointer-events:none;white-space:nowrap}
+.film .wrap{position:relative}
+.film .wrap::after{content:"";position:absolute;top:0;bottom:0;left:var(--x,0);width:1px;background:rgba(255,255,255,.75);opacity:0;transition:opacity .15s;pointer-events:none}
+.film .wrap.hov::after,.film .wrap.hov .at{opacity:1}
+
+/* the close */
+.closing{padding-top:min(34vh,300px)}
+.closing h2{font-size:clamp(34px,4.4vw,54px);letter-spacing:-.045em}
+.go{margin-top:44px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:999px;font-size:14px;font-weight:500;text-decoration:none;background:#fff;color:#0a0a0a;transition:background .15s ease}
+.btn:hover{background:#ececec}
+.go .blink{height:40px}
+.sources{padding-top:min(22vh,200px)}
+.sources .head{margin-bottom:22px}
+.sources ol{margin:0 auto;padding:0;list-style:none}
+.sources li{display:grid;grid-template-columns:40px 1fr;gap:0 6px;padding:14px 0;border-top:1px solid rgba(255,255,255,.075);scroll-margin-top:100px}
+.sources li:last-child{border-bottom:1px solid rgba(255,255,255,.075)}
+.sources li:target{background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,0))}
+.sources .i{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:rgba(255,255,255,.38);padding-top:3px}
+.sources .cite{font-size:14px;line-height:1.55;color:rgba(255,255,255,.74)}
+.sources .url{display:inline-block;margin-top:4px;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:rgba(255,255,255,.44);text-decoration:none;word-break:break-all}
+.sources .url:hover{color:#fff}
+.end{position:relative;z-index:1;padding:min(26vh,220px) 24px 46px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.end img{display:block;opacity:.9}
+.end nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 22px}
+.end small{font-size:12px;color:rgba(255,255,255,.4)}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+@media (max-width:760px){
+  .bar{padding:0 18px}
+  .toc .t{display:none}
+  .toc.top .t{display:inline}
+  .hero::before{content:"";position:absolute;left:50%;top:50%;width:160%;height:80%;transform:translate(-50%,-52%);background:radial-gradient(closest-side,rgba(0,0,0,.74),rgba(0,0,0,.5) 55%,rgba(0,0,0,0));pointer-events:none;z-index:-1}
+  .lede{font-size:16px}
+  .sec{padding-top:150px}
+  .sec:first-child{padding-top:70px}
+  .prose p{font-size:17px;line-height:1.66}
+  h2,h2.col{margin:16px auto 26px}
+  .pull{margin:56px auto}
+  .fig,.chart,.film{margin:48px auto}
+  .closing{padding-top:180px}
+}
+@media (prefers-reduced-motion:reduce){.rise{animation:none}#sky{transition:none}.plate img{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<header class="bar" id="bar">
+<div class="prog" aria-hidden="true"><i id="prog"></i></div>
+<button class="blink toc" id="toc" type="button" aria-expanded="false" aria-controls="menu"><span class="n" id="tocN"></span><span class="t" id="tocT">Contents</span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<ol class="menu" id="menu" aria-label="Contents"></ol>
+<a href="../" class="home" aria-label="Wit home"><img src="../assets/mark-film.png" alt="" width="30" height="30"></a>
+<a class="blink" href="../app/">Open Wit<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
+</header>
+
+<main id="top">
+<header class="hero" id="hero">
+<p class="kicker rise" id="heroKicker"></p>
+<h1 class="rise d1" id="heroTitle"></h1>
+<p class="lede rise d2" id="heroLede"></p>
+<p class="meta rise d3"><span id="readTime"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></p>
+</header>
+<article id="read"></article>
+</main>
+
+<footer class="end">
+<a href="../" aria-label="Wit home"><img src="../assets/mark-film.png" alt="" width="30" height="30"></a>
+<nav><a class="blink" href="../">usewit.dev</a><a class="blink" href="../app/">Open Wit</a><a class="blink" href="https://github.com/Vorinos/Wit">GitHub</a></nav>
+</footer>
+<noscript><p style="position:relative;z-index:1;max-width:660px;margin:0 auto;padding:0 24px 60px;color:rgba(255,255,255,.7)">This page is drawn by JavaScript. Turn it on to read it.</p></noscript>
+
+<script>
+/* CONTENT:BEGIN (written by build.py from content.json; edit content.json and run build.py rather than editing here) */
+const CONTENT = {"hero":{"kicker":"The research behind the picture","title":"Behind Wit","lede":"Your brain has about 86 billion nerve cells. Our galaxy has somewhere between 100 and 400 billion stars. The brain keeps making new connections for as long as you learn, and yet it lets go of most of what you put into it. This page sets out the research Wit is built on: how the brain grows, where it runs short, how a mind reaches past the skull, and why Wit draws your record as a galaxy."},"sections":[{"id":"scale","num":"01","kicker":"Scale","title":"A galaxy behind your eyes","paras":["In 2009 Frederico Azevedo, Suzana Herculano-Houzel and their colleagues counted the cells in whole human brains with a method called the isotropic fractionator. They found about 86 billion neurons, with roughly as many other cells beside them (<a href=\"https://doi.org/10.1002/cne.21974\">Azevedo et al., 2009<\/a>). NASA puts the stars of the Milky Way at somewhere between 100 and 400 billion (<a href=\"https://science.nasa.gov/universe/exoplanets/our-milky-way-galaxy-how-big-is-space/\">NASA Science<\/a>). The two counts sit on the same scale.","The connections between those cells are another matter. One careful count found about 164 trillion synapses in the neocortex alone, in the brains of five young men (<a href=\"https://doi.org/10.1002/syn.1083\">Tang et al., 2001<\/a>). Estimates vary with the method and with which parts of the brain are counted. By any of them, the contacts between your nerve cells outnumber the stars of hundreds of Milky Ways.","The likeness goes past counting. In 2020 Franco Vazza and Alberto Feletti set slices of human cerebellum and cortex beside slices of a simulated cosmic web, the network along which galaxies gather, and measured both the same way. They reported a <em>&ldquo;tantalizing degree of similarity&rdquo;<\/em> in how the two are knotted together (<a href=\"https://doi.org/10.3389/fphy.2020.525731\">Vazza &amp; Feletti, 2020<\/a>). Section 11 comes back to what that does and does not mean.","None of this makes a brain as large as the sky. The comparison is one of number and of pattern, not of size, and this page treats it as a comparison. It is the reason for Wit&rsquo;s default picture: a human figure made of light, whose head holds a galaxy. Your notes light the brain, and inside the head they become the stars of a whirl round a dark eye."],"figure":{"src":"https://cdn.eso.org/images/screen/eso0932a.jpg","src_large":"https://cdn.eso.org/images/publicationjpg/eso0932a.jpg","alt":"A 360-degree panorama of the night sky, with the band of the Milky Way running straight across the middle: dark dust lanes, glowing nebulae and the bright central bulge.","caption":"The whole sky as one panorama, laid out so that the disc of our galaxy runs across the middle, seen edge on from inside. Made for ESO&rsquo;s GigaGalaxy Zoom project in 2009.","credit":"ESO/S. Brunier","licence":"CC BY 4.0","href":"https://www.eso.org/public/images/eso0932a/","wide":true,"ratio":2.0},"chart":null,"film":false,"pull":"Number and pattern, not size. That is the comparison, and it is enough."},{"id":"growth","num":"02","kicker":"Plasticity","title":"Built to grow","paras":["On 8 March 1894 Santiago Ram&oacute;n y Cajal gave the Croonian Lecture at the Royal Society in London (<a href=\"https://doi.org/10.1002/ar.24189\">De Carlos &amp; Moln&aacute;r, 2019<\/a>). He had spent years showing that the nervous system is built of separate cells. In the lecture, and in writing from the same year, he went further: the adult cortex keeps a capacity to grow, and mental exercise could multiply the branches of nerve cells and form new connections between them (<a href=\"https://doi.org/10.3389/fnana.2024.1331666\">Rozo et al., 2024<\/a>; <a href=\"https://doi.org/10.1007/s00221-008-1611-6\">Berlucchi &amp; Buchtel, 2009<\/a>). In one of those articles he compared the cortex to a garden that careful cultivation makes richer.","In 1949 Donald Hebb turned the idea into a rule. When one cell repeatedly helps to fire another, some growth or metabolic change makes it better at doing so. Groups of cells joined this way, his cell assemblies, were his picture of how a train of thought is carried (<a href=\"https://doi.org/10.3389/fnbeh.2021.732195\">Brown, Bligh &amp; Garden, 2021<\/a>).","Brain scans have since shown the change in living people. London taxi drivers, who must learn the city street by street, had larger rear parts of the hippocampus than other men, and the longer they had driven, the larger the right one was (<a href=\"https://doi.org/10.1073/pnas.070039597\">Maguire et al., 2000<\/a>). People who learned to juggle gained grey matter in areas that handle visual motion, and part of the gain faded after they stopped (<a href=\"https://doi.org/10.1038/427311a\">Draganski et al., 2004<\/a>). In a 2017 study, people with ordinary memories trained for 30 minutes a day over 40 days. Their recall of word lists more than doubled, from about 26 words to about 62, and their brain networks shifted toward the pattern seen in memory champions (<a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC5439266/\">Dresler et al., 2017<\/a>).","The brain does not swell the way the universe expands. What grows is the wiring: connections keep forming, strengthening and fading for as long as you learn. Wit is built to grow the same way. Every note you write and every AI chat you import adds to it, and Wit links each new entry to the ones it belongs with, so the record grows richer in connections as well as larger."],"figure":{"src":"https://commons.wikimedia.org/wiki/Special:FilePath/PurkinjeCell.jpg?width=1200","alt":"Ink drawing of nerve cells: a large Purkinje cell with a dense, branching crown of dendrites, above smaller granule cells.","caption":"Purkinje cells (A) and granule cells (B) from a pigeon&rsquo;s cerebellum, drawn by Santiago Ram&oacute;n y Cajal in 1899. Each cell is a separate, branching individual, reaching toward many others.","credit":"Santiago Ram&oacute;n y Cajal, 1899. Instituto Cajal, Madrid","licence":"Public domain","href":"https://commons.wikimedia.org/wiki/File:PurkinjeCell.jpg","wide":false,"ratio":0.8545},"chart":null,"film":false,"pull":"What grows is the wiring."},{"id":"limits","num":"03","kicker":"Limits","title":"Where it runs short","paras":["The same brain lets go of most of what it takes in. In 1885 Hermann Ebbinghaus published one of the first experiments on memory (<a href=\"https://projekt-gutenberg.org/authors/hermann-ebbinghaus/books/ueber-das-gedaechtnis\">Ebbinghaus, 1885<\/a>). He learned lists of nonsense syllables, waited, and then measured how much less work it took to learn them again. The work saved was his measure of what remained.","His curve falls steeply, then flattens. Twenty minutes after learning he saved 58 per cent of the work; after a day, 34 per cent; after a month, 21 per cent. In 2015 Jaap Murre and Joeri Dros repeated the experiment and found the same shape (<a href=\"https://doi.org/10.1371/journal.pone.0120644\">Murre &amp; Dros, 2015<\/a>).","Holding things in mind is limited too. George Miller&rsquo;s 1956 paper put the span of immediate memory at about seven items, plus or minus two (<a href=\"https://doi.org/10.1037/h0043158\">Miller, 1956<\/a>). Reviewing later work, Nelson Cowan argued that the central limit is nearer four chunks at a time (<a href=\"https://doi.org/10.1017/S0140525X01003922\">Cowan, 2001<\/a>).","Wit is designed around both limits. It keeps every note and chat you give it, with its date, and the timeline lets you carve the record by date. And it never asks you to hold the whole structure in your head. The scroll wheel decides how much you are near enough to see: from far off, the groups; nearer, the folders; then the notes, the fine dust of their words, and their names. Click a group to light it; click twice to see only that group, broken down by folder, then by date, then by entry. A few things at a time, and the rest one scroll away."],"figure":null,"chart":{"type":"forgetting","points":[[20,58.2],[60,44.2],[528,35.8],[1440,33.7],[2880,27.8],[8640,25.4],[44640,21.1]],"labels":["20 min","1 hour","9 hours","1 day","2 days","6 days","31 days"],"x":"Time since learning (minutes; best drawn on a log scale)","y":"Savings in relearning (%)","caption":"Ebbinghaus&rsquo;s forgetting curve. Each point is the share of the original learning time he saved when relearning a list after the given delay. Data from Ebbinghaus (1885), as tabled by Murre &amp; Dros (2015).","source":"https://doi.org/10.1371/journal.pone.0120644"},"film":false,"pull":"A day later, two thirds of the work of learning has to be done again."},{"id":"beyond","num":"04","kicker":"Extended mind","title":"Thinking outside the skull","paras":["When memory leaks, people keep it somewhere else, and always have. In 1998 the philosophers Andy Clark and David Chalmers argued that this is more than a habit. Their example is Otto, whose memory is failing and who writes what he needs in a notebook he always carries. When Otto looks up where a museum is, the notebook does the job that remembering does for another person, Inga. They argued that the notebook should count as part of Otto&rsquo;s mind (<a href=\"https://doi.org/10.1093/analys/58.1.7\">Clark &amp; Chalmers, 1998<\/a>).","Psychologists call the everyday version cognitive offloading: using physical action, such as writing something down, to reduce the demand on thought. Evan Risko and Sam Gilbert&rsquo;s review found that people offload when they believe it will work better, and that it brings costs as well as benefits (<a href=\"https://doi.org/10.1016/j.tics.2016.07.002\">Risko &amp; Gilbert, 2016<\/a>). One cost was shown in 2011: people remembered less of what they expected to be able to look up later, and remembered better where it could be found (<a href=\"https://doi.org/10.1126/science.1207745\">Sparrow, Liu &amp; Wegner, 2011<\/a>).","That last finding shaped Wit. If the mind holds on to <em>where<\/em> things are, a second brain should give every note a where. In Wit each note has a place you can go back to: an arm for its space, a lane for its folder, a distance from the centre set by its age. The store also has to be one you can trust, so Wit runs on your own computer or in your browser, and your notes are not uploaded anywhere. The one exception is Ask, which is optional: it sends your question and a few matching excerpts to the AI you choose, and asks you first.","The wish is old. In 1945 Vannevar Bush described the memex, a desk that would hold a person&rsquo;s books, records and letters as <em>&ldquo;an enlarged intimate supplement to his memory&rdquo;<\/em> (<a href=\"https://www.w3.org/History/1945/vbush/vbush.txt\">Bush, 1945<\/a>). The part of a mind you can build out without limit is the part outside the head. Wit is meant to be that part."],"figure":{"src":"https://commons.wikimedia.org/wiki/Special:FilePath/Gray728.svg?width=1600","alt":"Anatomical drawing of the left side of the human brain, with its principal fissures and lobes marked.","caption":"The principal fissures and lobes of the cerebrum, seen from the left, from the 1918 edition of Gray&rsquo;s Anatomy. Everything in the sections above happens inside this outline. The extended mind is the part that does not.","credit":"Henry Gray, Anatomy of the Human Body, 20th edition (1918), fig. 728; vector version by Mysid, Wikimedia Commons","licence":"Public domain","href":"https://commons.wikimedia.org/wiki/File:Gray728.svg","wide":false},"chart":null,"film":false,"pull":"Give every note a where."},{"id":"place","num":"05","kicker":"Memory as a place","title":"Memory is a place","paras":["The oldest memory technique turns things into places. Cicero tells how the poet Simonides, called out of a banquet just before the roof fell in, could name the dead by remembering where each guest had sat. The lesson drawn from it: choose places, and set images of what you want to remember in them. An orator would walk a familiar building in his mind and find each point of his speech waiting in a niche or at a window (<a href=\"https://plato.stanford.edu/archives/spr2016/entries/mental-imagery/ancient-imagery-mnemonics.html\">Thomas, Stanford Encyclopedia of Philosophy<\/a>).","This method of loci shaped Western learning from antiquity to the Renaissance, as Frances Yates traced in <em>The Art of Memory<\/em> (<a href=\"https://archive.org/details/artofmemory0000yate\">Yates, 1966<\/a>). In the early 1600s the English physician Robert Fludd printed a memory theatre and the eye of the imagination in his <em>Utriusque cosmi historia<\/em> (<a href=\"https://exhibitions.lib.cam.ac.uk/reformation/artifacts/a-memory-theatre/\">Cambridge University Library<\/a>). It is also the method taught in the 2017 training study above, and the same study found that memory champions have no unusual brain anatomy. They have learned the method (<a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC5439266/\">Dresler et al., 2017<\/a>).","The brain itself seems to file things by place. In 1971 John O&rsquo;Keefe found cells in the hippocampus that fire when an animal is in one particular spot. In 2005 May-Britt and Edvard Moser found grid cells in the entorhinal cortex nearby, which fire at the points of a regular grid laid over the ground. Together these cells form a positioning system in the brain, and the three shared the 2014 Nobel Prize in Physiology or Medicine (<a href=\"https://www.nobelprize.org/prizes/medicine/2014/press-release/\">Nobel Assembly, 2014<\/a>). In 2016 Alexandra Constantinescu and her colleagues found a grid-like signal while people thought their way through a learned space of shapes rather than a physical one, which suggests that the same machinery may map ideas as it maps rooms (<a href=\"https://doi.org/10.1126/science.aaf0941\">Constantinescu, O&rsquo;Reilly &amp; Behrens, 2016<\/a>).","So Wit is a place you travel through, not a list you scroll. The wheel zooms toward the pointer, up to five hundred times in, and nothing blurs. On the way in, the groups tell you where on the body they live, then the folders. Drag to turn the whirl and look at it from any side. Every note has a spot of its own."],"figure":{"src":"https://commons.wikimedia.org/wiki/Special:FilePath/Fotothek_df_tg_0006513_Theosophie_%5E_Philosophie_%5E_Judentum_%5E_Kabbala_%5E_Mnemotechnik.jpg?width=1200","alt":"Seventeenth-century engraving of a man in profile with an eye on his forehead, beside five small scenes: an obelisk, the Tower of Babel, Tobias and the Angel, a ship, and the Last Judgement.","caption":"The eye of the imagination, from Robert Fludd&rsquo;s treatise on the science of memory (Oppenheim, 1619). The mind&rsquo;s eye looks out at images set in places: the raw material of the method of loci.","credit":"Robert Fludd, De integra microcosmi harmonia (1619), p. 47. Deutsche Fotothek, SLUB Dresden","licence":"Public domain","href":"https://commons.wikimedia.org/wiki/File:Fotothek_df_tg_0006513_Theosophie_%5E_Philosophie_%5E_Judentum_%5E_Kabbala_%5E_Mnemotechnik.jpg","wide":false,"ratio":0.6951},"chart":null,"film":false,"pull":"A place you travel through, not a list you scroll."},{"id":"web","num":"06","kicker":"Memory as a web","title":"Memory is a web","paras":["Cajal&rsquo;s drawings showed the brain as a web of separate cells, each reaching out to many others, and on Hebb&rsquo;s account memory lies in which of those contacts have grown strong. Psychologists found the same shape one level up. In 1975 Allan Collins and Elizabeth Loftus described memory for meanings as a network: each concept a node, related concepts joined by links. Thinking of one concept sends activation spreading out along its links, so that its near neighbours come to mind more easily (<a href=\"https://doi.org/10.1037/0033-295X.82.6.407\">Collins &amp; Loftus, 1975<\/a>).","Bush built the memex on the same observation. The mind, he wrote, works by association, not by the alphabetical or numerical order of a filing system. The memex would let its owner tie any two items together, and keep a chain of such ties as a trail to follow again later (<a href=\"https://www.w3.org/History/1945/vbush/vbush.txt\">Bush, 1945<\/a>).","Wit links each entry to the ones that belong with it. Come close and each note becomes a seed head, its dots set the way a sunflower sets its seeds, with one dot lit white for every link. Summary notes are drawn as threads through the groups they draw from. Keep scrolling at an entry and you go inside it; from there, scrolling follows links from entry to entry, a trail in Bush&rsquo;s sense.","Light moves along these connections the way signals move along nerves. Your AI chats run down the figure&rsquo;s cord and nerves, and the light that runs up the nerves does not stop at the skull. It comes up a stem into the eye of the whirl and goes out along some of the arms, lighting the cloud and the stars it passes, a different part each time."],"figure":{"src":"https://commons.wikimedia.org/wiki/Special:FilePath/CajalHippocampus_(modified).png?width=1600","alt":"Ink drawing of a cross-section of the hippocampus, with curved rows of neurons and fibres running between them.","caption":"The circuitry of the rodent hippocampus, drawn by Cajal and published in Histologie du syst&egrave;me nerveux de l&rsquo;homme et des vert&eacute;br&eacute;s (Paris, 1911). The hippocampus is where O&rsquo;Keefe later found place cells.","credit":"Santiago Ram&oacute;n y Cajal (1911); modified version on Wikimedia Commons by Looie496","licence":"Public domain","href":"https://commons.wikimedia.org/wiki/File:CajalHippocampus_(modified).png","wide":true,"ratio":1.8457},"chart":null,"film":false,"pull":"Think of one thing and its neighbours light up."},{"id":"pictures","num":"07","kicker":"Seeing","title":"Pictures stick","paras":["Memory for pictures is far larger than memory for words. In 1973 Lionel Standing showed people 10,000 pictures, five seconds each. Tested afterwards on pairs, one picture seen before and one new, they chose correctly about 83 per cent of the time. Pictures were remembered better than words, and the gap widened as the sets grew. For striking pictures he called the capacity <em>&ldquo;almost limitless&rdquo;<\/em> (<a href=\"https://doi.org/10.1080/14640747308400340\">Standing, 1973<\/a>).","Allan Paivio&rsquo;s dual coding theory offers one reason. The mind keeps two kinds of record, one in words and one in images, and something stored in both has two ways back (Paivio, 1971; <a href=\"https://plato.stanford.edu/archives/spr2008/entries/mental-imagery/theories-memory.html\">summarised by Thomas, Stanford Encyclopedia of Philosophy<\/a>).","Astronomy has a famous case. Lord Rosse&rsquo;s drawing of the spiral in M51, made in the mid-1840s, was soon copied into popular astronomy books, and its shape gave the object the name it still has: the Whirlpool (<a href=\"https://www.lindahall.org/about/news/scientist-of-the-day/william-parsons\">Linda Hall Library<\/a>).","That is why Wit draws. You will know a shape again long after you have forgotten the list it came from, so Wit makes its shapes distinct: every note&rsquo;s seed head is set a little differently, no two alike, and every space you keep is an arm of its own. Thirteen preset charts, among them a stream, a chord, a clock and a calendar, answer particular questions about your notes at a glance."],"figure":{"src":"https://commons.wikimedia.org/wiki/Special:FilePath/M51Rosse.png?width=1600","alt":"Nineteenth-century drawing of a spiral nebula: curving arms of faint light wound around a bright centre, with a smaller knot of light at the end of one arm.","caption":"Lord Rosse&rsquo;s drawing of M51, the first drawing of a spiral nebula, as published by the Royal Society in 1850. He saw the spiral with the 72-inch reflector at Birr Castle in Ireland, known as the Leviathan of Parsonstown.","credit":"William Parsons, 3rd Earl of Rosse, &ldquo;Observations on the Nebulae&rdquo;, Philosophical Transactions of the Royal Society 140 (1850)","licence":"Public domain","href":"https://commons.wikimedia.org/wiki/File:M51Rosse.png","wide":false,"ratio":1.3118},"chart":null,"film":false,"pull":"A shape you have seen once, you will know again."},{"id":"galaxy","num":"08","kicker":"Spiral structure","title":"Why a galaxy","paras":["For about eighty years after Rosse, nobody knew what spiral nebulae were. In 1924 Edwin Hubble showed that they are galaxies like our own (<a href=\"https://www.lindahall.org/about/news/scientist-of-the-day/william-parsons\">Linda Hall Library<\/a>). In 2005 the space telescope named after him photographed M51 again, 25 million light-years away, its two arms lit by the new stars that form where gas is squeezed together (<a href=\"https://esahubble.org/images/heic0506a/\">ESA/Hubble<\/a>).","Why the arms do not wind up is an old puzzle. Stars near a galaxy&rsquo;s centre take less time to go round than stars further out, so a fixed band of stars would soon wrap into a tight coil. In 1964 C. C. Lin and Frank Shu proposed that an arm is not a fixed band at all, but a wave of higher density: a pattern that stars and gas move into and out of, much as cars pass through a traffic jam that stays where it is (<a href=\"https://ui.adsabs.harvard.edu/abs/1964ApJ...140..646L/abstract\">Lin &amp; Shu, 1964<\/a>). The theory is still argued over, and many simulations produce arms that break up and form again (<a href=\"https://arxiv.org/abs/1407.5062\">Dobbs &amp; Baba, 2014<\/a>). Either way, an arm is not a fixed set of stars.","In a majority of spiral galaxies the arms trace something close to a logarithmic spiral (<a href=\"https://arxiv.org/abs/1202.4780\">Davis et al., 2012<\/a>), a curve that crosses every circle round its centre at the same angle and so looks the same at every scale.","Wit&rsquo;s whirl is drawn the same way: its arms wind in toward the eye as logarithmic spirals. Each space you keep is an arm, each folder a lane within it, and the newest notes lie nearest the eye. The light that comes up from the body travels out along some of them, lighting a different part each time, and here and there a knot along an arm burns brighter and dies down, as the places where stars are being made do.","Seen from the side, the whirl is a galaxy seen edge on, with depth about its middle and a rim that bends a little. Real discs are not flat either. In 2019 a map of 1,339 Cepheid variable stars showed that the Milky Way&rsquo;s own disc is warped and twisted (<a href=\"https://ui.adsabs.harvard.edu/abs/2019NatAs...3..320C/abstract\">Chen et al., 2019<\/a>; <a href=\"https://lighthouse.mq.edu.au/media-releases/the-milky-way-is-warped\">Macquarie University<\/a>)."],"figure":{"src":"https://cdn.esahubble.org/archives/images/wallpaper4/heic0506a.jpg","src_small":"https://cdn.esahubble.org/archives/images/screen/heic0506a.jpg","alt":"The Whirlpool Galaxy seen face on: two bright spiral arms of stars, pink star-forming regions and dark dust lanes winding into a bright core, with a smaller companion galaxy at the end of one arm.","caption":"M51, the Whirlpool, photographed by the Hubble Space Telescope in January 2005: the galaxy Rosse drew some 160 years earlier. Its small companion, NGC 5195, lies at the end of one arm.","credit":"NASA, ESA, S. Beckwith (STScI), and The Hubble Heritage Team (STScI/AURA)","licence":"CC BY 4.0 (ESA/Hubble)","href":"https://esahubble.org/images/heic0506a/","wide":true,"ratio":1.6},"chart":null,"film":false,"pull":"An arm is a pattern the stars pass through."},{"id":"eye","num":"09","kicker":"The centre","title":"The dark eye and its ring","paras":["On 10 April 2019 the Event Horizon Telescope released the first image of a black hole: the one at the centre of the galaxy M87, about 55 million light-years away, with some 6.5 billion times the mass of the Sun. Eight radio telescopes around the world were linked to work as one telescope the size of the Earth. They saw a ring of light round a dark centre. The dark part is the black hole&rsquo;s shadow: gravity bends the light of the glowing gas around it, and captures the light that comes too close (<a href=\"https://www.eso.org/public/news/eso1907/\">ESO, 2019<\/a>).","Gravity bends light on larger scales too. When a distant galaxy lies almost exactly behind a nearer, massive one, its light can be drawn out into a near circle, an Einstein ring. In the Cosmic Horseshoe, a blue galaxy seen as it was about three billion years after the Big Bang is stretched round a red galaxy of roughly ten times the Milky Way&rsquo;s mass (<a href=\"https://esahubble.org/images/potw1151a/\">ESA/Hubble<\/a>).","At the centre of Wit&rsquo;s whirl is a dark eye with a fine ring of light round it, and the eye is a way through. Aim at it and keep scrolling and you go down its throat, with no cut, and out into every note you have, strung through time as a funnel. Astronomy found the same thing about depth: in the Hubble Ultra Deep Field the smallest, reddest galaxies may be seen as they were when the universe was about 800 million years old, so to look further is to look further back (<a href=\"https://esahubble.org/images/heic0406a/\">ESA/Hubble<\/a>)."],"figure":{"src":"https://cdn.eso.org/images/screen/eso1907a.jpg","src_large":"https://cdn.eso.org/images/publicationjpg/eso1907a.jpg","alt":"A blurred ring of orange light, brighter along the bottom, around a dark circular centre, on black.","caption":"The black hole at the centre of M87, the first image of a black hole, released on 10 April 2019. The ring is light bent round the black hole by gravity; the dark centre is its shadow.","credit":"EHT Collaboration","licence":"CC BY 4.0","href":"https://www.eso.org/public/images/eso1907a/","wide":false,"ratio":1.7167},"chart":null,"film":false,"pull":"To look further is to look further back."},{"id":"film","num":"10","kicker":"Thin films","title":"Light on a film","paras":["The figure stands on a floor of soap film, and its colours are not painted on. Light falling on a thin film is reflected from both of its faces. The reflection from the front face is flipped, the one from the back is not, and the two meet: for some wavelengths they add, for others they cancel, depending on how thick the film is at that point and the angle you see it from (<a href=\"https://hyperphysics.gsu.edu/hbase/phyopt/soapfilm.html\">HyperPhysics<\/a>). Where the thickness changes, the colour changes with it, which is why a bubble swirls with bands. The coloured rings named after Isaac Newton, drawn in his <em>Opticks<\/em> of 1704, are the same effect (<a href=\"https://newtonproject.ox.ac.uk/tour/newtons-optical-work\">Newton Project<\/a>).","Wit works these colours out from the physics. For every thickness from nothing up to two microns, it adds up the light reflected from the film&rsquo;s two faces across the visible spectrum, using the Airy formula for a thin film and the CIE 1931 standard observer, a model of how the eye responds to colour. The floor&rsquo;s colours come as rings, as a real film&rsquo;s do.","The strip on this page is drawn the same way: each colour is what white light looks like after reflecting from a film of one thickness, from the thinnest to the thickest."],"figure":null,"chart":null,"film":true,"pull":"Colour made by light meeting itself."},{"id":"cosmic-web","num":"11","kicker":"Networks","title":"The brain and the cosmic web","paras":["On the largest scales, galaxies are not scattered evenly. They gather in knots joined by long filaments, the cosmic web. Vazza and Feletti compared it with the brain&rsquo;s network directly. They took slices of human cerebellum and cerebral cortex, stained to show nerve fibres, and slices of the dark matter in a computer simulation of the universe, and measured both in the same ways (<a href=\"https://doi.org/10.3389/fphy.2020.525731\">Vazza &amp; Feletti, 2020<\/a>).","After rescaling, the way density varied across scales broadly matched, most closely for the cerebellum. As networks, both were far more clustered than random ones. In both systems about three quarters of the mass or energy plays an apparently passive role: water in the brain, dark energy in the universe (<a href=\"https://doi.org/10.3389/fphy.2020.525731\">Vazza &amp; Feletti, 2020<\/a>; <a href=\"https://www.unibo.it/en/news/notice-board/does-the-human-brain-resemble-the-universe\">University of Bologna, 2020<\/a>).","The authors are careful, and so is this page. It was a pilot study of a few small samples. The two systems differ in size by more than 27 orders of magnitude and are shaped by entirely different forces. What it suggests is that very different processes can build networks of similar complexity. It does not show that the brain and the universe are linked.","Wit borrows the galaxy for that reason, and makes no claim about the cosmos. A galaxy is a good picture of what a long record is: a great many small points, set in order by a few simple rules, that still read as one thing at a glance."],"figure":{"src":"https://www.frontiersin.org/files/Articles/525731/xml-images/fphy-08-525731-g001.webp","alt":"Three rows of square density maps at increasing magnification: slices of cerebellum, of cerebral cortex, and of simulated cosmic dark matter, each showing knots joined by filaments.","caption":"Figure 1 of Vazza &amp; Feletti (2020): maps of density in slices of the cerebellum (top row), the cerebral cortex (middle row) and the dark matter of a simulated cosmic web (bottom row), at several magnifications.","credit":"F. Vazza and A. Feletti, Frontiers in Physics 8:525731 (2020)","licence":"CC BY 4.0","href":"https://www.frontiersin.org/journals/physics/articles/10.3389/fphy.2020.525731/full","wide":true},"chart":null,"film":false,"pull":"A comparison, not a connection."}],"closing":{"title":"Room to grow","paras":["The brain you have is not fixed. It keeps making and remaking connections for as long as you use it, and the studies above show it changing within months. But it lets go of most of what passes through it, and it can hold only a few things in view at once.","The part of a mind that can keep growing without limit is the part outside the head. Wit is built to be that part. It reads the notes you write and the AI chats you import, files them into folders, links what belongs together, and draws the whole record as a galaxy that gains a star with every note. It runs on your own computer or in your browser, and your notes are not uploaded anywhere, unless you choose to ask an AI about them.","Nothing in it is ever full. Each new entry finds its place, in an arm and a lane, beside what it belongs with, and the picture grows the way the mind behind it does: by connection."],"figure":{"src":"https://cdn.esahubble.org/archives/images/wallpaper4/heic0406a.jpg","src_small":"https://cdn.esahubble.org/archives/images/screen/heic0406a.jpg","alt":"A black field crowded with thousands of small galaxies of every shape and colour: spirals, ellipticals and faint red specks.","caption":"The Hubble Ultra Deep Field: nearly 10,000 galaxies in one small patch of sky, built from 800 exposures taken between September 2003 and January 2004. The smallest and reddest may be seen as they were when the universe was about 800 million years old.","credit":"NASA, ESA, and S. Beckwith (STScI) and the HUDF Team","licence":"CC BY 4.0 (ESA/Hubble)","href":"https://esahubble.org/images/heic0406a/","wide":true,"ratio":1.6}},"interludes":[{"after":"eye","figure":{"src":"https://cdn.esahubble.org/archives/images/wallpaper4/potw1151a.jpg","src_small":"https://cdn.esahubble.org/archives/images/screen/potw1151a.jpg","alt":"A red elliptical galaxy at the centre of an almost complete ring of blue light.","caption":"The Cosmic Horseshoe: the light of a distant blue galaxy, bent by the gravity of a massive red galaxy in front of it into an almost complete Einstein ring.","credit":"ESA/Hubble &amp; NASA","licence":"CC BY 4.0","href":"https://esahubble.org/images/potw1151a/","wide":true,"ratio":1.6}}],"sources":[{"cite":"Azevedo, F. A. C., Carvalho, L. R. B., Grinberg, L. T., Farfel, J. M., Ferretti-Rebustini, R. E. de L., Leite, R. E. P., Jacob Filho, W., Lent, R. &amp; Herculano-Houzel, S. (2009). Equal numbers of neuronal and nonneuronal cells make the human brain an isometrically scaled-up primate brain. Journal of Comparative Neurology 513(5), 532&ndash;541.","url":"https://doi.org/10.1002/cne.21974"},{"cite":"Tang, Y., Nyengaard, J. R., De Groot, D. M. G. &amp; Gundersen, H. J. G. (2001). Total regional and global number of synapses in the human brain neocortex. Synapse 41(3), 258&ndash;273.","url":"https://doi.org/10.1002/syn.1083"},{"cite":"NASA Science (2019, updated 2024). Our Milky Way Galaxy: How Big is Space?","url":"https://science.nasa.gov/universe/exoplanets/our-milky-way-galaxy-how-big-is-space/"},{"cite":"Vazza, F. &amp; Feletti, A. (2020). The Quantitative Comparison Between the Neuronal Network and the Cosmic Web. Frontiers in Physics 8, 525731.","url":"https://doi.org/10.3389/fphy.2020.525731"},{"cite":"University of Bologna (2020). Does the human brain resemble the Universe? News release.","url":"https://www.unibo.it/en/news/notice-board/does-the-human-brain-resemble-the-universe"},{"cite":"De Carlos, J. A. &amp; Moln&aacute;r, Z. (2019). Cajal&rsquo;s Interactions with Sherrington and the Croonian Lecture. The Anatomical Record 303(5), 1181&ndash;1188 (issue dated 2020).","url":"https://doi.org/10.1002/ar.24189"},{"cite":"Rozo, J. A., Mart&iacute;nez-Gallego, I. &amp; Rodr&iacute;guez-Moreno, A. (2024). Cajal, the neuronal theory and the idea of brain plasticity. Frontiers in Neuroanatomy 18, 1331666.","url":"https://doi.org/10.3389/fnana.2024.1331666"},{"cite":"Berlucchi, G. &amp; Buchtel, H. A. (2009). Neuronal plasticity: historical roots and evolution of meaning. Experimental Brain Research 192(3), 307&ndash;319.","url":"https://doi.org/10.1007/s00221-008-1611-6"},{"cite":"Brown, R. E., Bligh, T. W. B. &amp; Garden, J. F. (2021). The Hebb Synapse Before Hebb. Frontiers in Behavioral Neuroscience 15, 732195. (On Hebb, D. O. (1949), The Organization of Behavior.)","url":"https://doi.org/10.3389/fnbeh.2021.732195"},{"cite":"Maguire, E. A., Gadian, D. G., Johnsrude, I. S., Good, C. D., Ashburner, J., Frackowiak, R. S. J. &amp; Frith, C. D. (2000). Navigation-related structural change in the hippocampi of taxi drivers. PNAS 97(8), 4398&ndash;4403.","url":"https://doi.org/10.1073/pnas.070039597"},{"cite":"Draganski, B., Gaser, C., Busch, V., Schuierer, G., Bogdahn, U. &amp; May, A. (2004). Changes in grey matter induced by training. Nature 427, 311&ndash;312.","url":"https://doi.org/10.1038/427311a"},{"cite":"Dresler, M. et al. (2017). Mnemonic training reshapes brain networks to support superior memory. Neuron 93(5), 1227&ndash;1235.e6.","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC5439266/"},{"cite":"Ebbinghaus, H. (1885). &Uuml;ber das Ged&auml;chtnis. Leipzig: Duncker &amp; Humblot.","url":"https://projekt-gutenberg.org/authors/hermann-ebbinghaus/books/ueber-das-gedaechtnis"},{"cite":"Murre, J. M. J. &amp; Dros, J. (2015). Replication and analysis of Ebbinghaus&rsquo; forgetting curve. PLOS ONE 10(7), e0120644.","url":"https://doi.org/10.1371/journal.pone.0120644"},{"cite":"Miller, G. A. (1956). The magical number seven, plus or minus two. Psychological Review 63(2), 81&ndash;97.","url":"https://doi.org/10.1037/h0043158"},{"cite":"Cowan, N. (2001). The magical number 4 in short-term memory. Behavioral and Brain Sciences 24(1), 87&ndash;114.","url":"https://doi.org/10.1017/S0140525X01003922"},{"cite":"Clark, A. &amp; Chalmers, D. (1998). The extended mind. Analysis 58(1), 7&ndash;19.","url":"https://doi.org/10.1093/analys/58.1.7"},{"cite":"Risko, E. F. &amp; Gilbert, S. J. (2016). Cognitive offloading. Trends in Cognitive Sciences 20(9), 676&ndash;688.","url":"https://doi.org/10.1016/j.tics.2016.07.002"},{"cite":"Sparrow, B., Liu, J. &amp; Wegner, D. M. (2011). Google effects on memory. Science 333(6043), 776&ndash;778.","url":"https://doi.org/10.1126/science.1207745"},{"cite":"Bush, V. (1945). As We May Think. The Atlantic Monthly, July 1945 (text as archived by the W3C).","url":"https://www.w3.org/History/1945/vbush/vbush.txt"},{"cite":"Thomas, N. J. T. Ancient Imagery Mnemonics. Supplement to &ldquo;Mental Imagery&rdquo;, Stanford Encyclopedia of Philosophy (Spring 2016 edition).","url":"https://plato.stanford.edu/archives/spr2016/entries/mental-imagery/ancient-imagery-mnemonics.html"},{"cite":"Yates, F. A. (1966). The Art of Memory. London: Routledge &amp; Kegan Paul; Chicago: University of Chicago Press.","url":"https://archive.org/details/artofmemory0000yate"},{"cite":"Cambridge University Library. A memory theatre (Robert Fludd, Ars Memoriae, Theatrum orbi). Exhibition page.","url":"https://exhibitions.lib.cam.ac.uk/reformation/artifacts/a-memory-theatre/"},{"cite":"Nobel Assembly at Karolinska Institutet (2014). The Nobel Prize in Physiology or Medicine 2014: press release.","url":"https://www.nobelprize.org/prizes/medicine/2014/press-release/"},{"cite":"Constantinescu, A. O., O&rsquo;Reilly, J. X. &amp; Behrens, T. E. J. (2016). Organizing conceptual knowledge in humans with a gridlike code. Science 352(6292), 1464&ndash;1468.","url":"https://doi.org/10.1126/science.aaf0941"},{"cite":"Collins, A. M. &amp; Loftus, E. F. (1975). A spreading-activation theory of semantic processing. Psychological Review 82(6), 407&ndash;428.","url":"https://doi.org/10.1037/0033-295X.82.6.407"},{"cite":"Standing, L. (1973). Learning 10,000 pictures. Quarterly Journal of Experimental Psychology 25, 207&ndash;222.","url":"https://doi.org/10.1080/14640747308400340"},{"cite":"Paivio, A. (1971). Imagery and Verbal Processes. New York: Holt, Rinehart and Winston. Summarised in Thomas, N. J. T., Dual Coding and Common Coding Theories of Memory, Stanford Encyclopedia of Philosophy (Spring 2008 edition).","url":"https://plato.stanford.edu/archives/spr2008/entries/mental-imagery/theories-memory.html"},{"cite":"Ashworth, W. B. (2015). William Parsons. Scientist of the Day, Linda Hall Library.","url":"https://www.lindahall.org/about/news/scientist-of-the-day/william-parsons"},{"cite":"Parsons, W., Earl of Rosse (1850). Observations on the Nebulae. Philosophical Transactions of the Royal Society 140, 499&ndash;514.","url":"https://archive.org/details/philtrans05325726/page/n16/mode/1up"},{"cite":"Lin, C. C. &amp; Shu, F. H. (1964). On the spiral structure of disk galaxies. The Astrophysical Journal 140, 646.","url":"https://ui.adsabs.harvard.edu/abs/1964ApJ...140..646L/abstract"},{"cite":"Dobbs, C. &amp; Baba, J. (2014). Dawes Review 4: Spiral Structures in Disc Galaxies. Publications of the Astronomical Society of Australia 31.","url":"https://arxiv.org/abs/1407.5062"},{"cite":"Davis, B. L. et al. (2012). Measurement of galactic logarithmic spiral arm pitch angle using two-dimensional fast Fourier transform decomposition. The Astrophysical Journal Supplement Series 199(2), 33.","url":"https://arxiv.org/abs/1202.4780"},{"cite":"Chen, X. et al. (2019). An intuitive 3D map of the Galactic warp&rsquo;s precession traced by classical Cepheids. Nature Astronomy 3, 320.","url":"https://ui.adsabs.harvard.edu/abs/2019NatAs...3..320C/abstract"},{"cite":"Macquarie University (2019). The Milky Way is warped. Media release.","url":"https://lighthouse.mq.edu.au/media-releases/the-milky-way-is-warped"},{"cite":"ESA/Hubble (2005). Out of this whirl: the Whirlpool Galaxy (M51) and companion galaxy. heic0506a.","url":"https://esahubble.org/images/heic0506a/"},{"cite":"ESO (2019). Astronomers capture first image of a black hole. Press release eso1907.","url":"https://www.eso.org/public/news/eso1907/"},{"cite":"ESA/Hubble (2011). Hubble captures a &ldquo;lucky&rdquo; galaxy alignment (the Cosmic Horseshoe). potw1151a.","url":"https://esahubble.org/images/potw1151a/"},{"cite":"ESA/Hubble (2004). Hubble sees galaxies galore (Hubble Ultra Deep Field). heic0406a.","url":"https://esahubble.org/images/heic0406a/"},{"cite":"ESO (2009). The Milky Way panorama. eso0932a.","url":"https://www.eso.org/public/images/eso0932a/"},{"cite":"HyperPhysics, Georgia State University. Thin Film Reflection and Interference.","url":"https://hyperphysics.gsu.edu/hbase/phyopt/soapfilm.html"},{"cite":"The Newton Project. Newton&rsquo;s optical work.","url":"https://newtonproject.ox.ac.uk/tour/newtons-optical-work"}]};
+/* CONTENT:END */
+</script>
+
+<script>
+/* The page, drawn from CONTENT. Titles, kickers and alt text go in as text; paragraphs, captions and citations may carry
+   inline HTML (<a>, <em>) and go in as HTML. */
+(function () {
+  var C = CONTENT, read = document.getElementById('read');
+  function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+  function html(tag, cls, h) { var e = mk(tag, cls); e.innerHTML = h == null ? '' : String(h); return e; }
+  function strip(h) { var d = document.createElement('div'); d.innerHTML = String(h || ''); return d.textContent || ''; }
+  function slug(s, i) { s = String(s || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, ''); return s || 's' + (i + 1); }
+
+  var H = C.hero || {};
+  document.getElementById('heroKicker').textContent = H.kicker || '';
+  document.getElementById('heroTitle').textContent = H.title || 'Behind Wit';
+  document.getElementById('heroLede').innerHTML = H.lede || '';
+
+  var words = 0;
+  function count(h) { words += strip(h).split(/\s+/).filter(Boolean).length; }
+  function prose(list) { var d = mk('div', 'prose col'); (list || []).forEach(function (p) { count(p); d.appendChild(html('p', null, p)); }); return d; }
+
+  function figure(f) {
+    var fig = mk('figure', 'fig' + (f.wide ? ' wide' : '')), plate = mk('div', 'plate'), img = new Image();
+    var r = f.ratio || (f.width && f.height ? f.width / f.height : 0);
+    if (r) { plate.style.setProperty('--ratio', String(r)); plate.classList.add('fit'); }
+    img.alt = f.alt || ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+    if (r) { img.width = 1000; img.height = Math.round(1000 / r); }
+    img.onload = function () { img.classList.add('in'); };
+    img.onerror = function () { fig.classList.add('gone'); };
+    img.src = f.src;
+    plate.appendChild(img); fig.appendChild(plate);
+    var cap = mk('figcaption');
+    if (f.caption) cap.appendChild(html('p', 'cap', f.caption));
+    var cr = mk('p', 'credit'), bits = [];
+    if (f.credit) bits.push(document.createTextNode(f.credit));
+    if (f.licence) bits.push(document.createTextNode(f.licence));
+    if (f.href) { var a = mk('a', null, 'Source'); a.href = f.href; a.rel = 'noopener'; bits.push(a); }
+    bits.forEach(function (b, i) { if (i) cr.appendChild(mk('span', 'sep', '·')); cr.appendChild(b); });
+    if (bits.length) cap.appendChild(cr);
+    fig.appendChild(cap);
+    return fig;
+  }
+
+  function filmBlock(s) {
+    var fig = mk('figure', 'film'), wrap = mk('div', 'wrap'), cv = mk('canvas'), at = mk('span', 'at');
+    cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', 'The colours a soap film reflects as it thickens from nothing to two microns: black, then grey, white, yellow, magenta, blue, and on through paler bands of pink and green.');
+    wrap.appendChild(cv); wrap.appendChild(at); fig.appendChild(wrap);
+    var sc = mk('div', 'scale'); sc.setAttribute('aria-hidden', 'true');
+    ['0', '0.5', '1', '1.5', '2 µm'].forEach(function (t, i) { var sp = mk('span', null, t); sp.style.left = (i * 25) + '%'; sc.appendChild(sp); });
+    fig.appendChild(sc);
+    var cap = mk('figcaption');
+    cap.appendChild(html('p', 'cap', s.filmCaption || 'The colour a soap film reflects at each thickness from 0 to 2 µm, worked out here and now: the Airy reflectance of water (n = 1.34) summed over the visible spectrum and seen through the CIE 1931 observer. The film drifts slowly, as a real one drains.'));
+    fig.appendChild(cap);
+    fig._film = { cv: cv, wrap: wrap, at: at };
+    return fig;
+  }
+
+  function chartBlock(c) {
+    var fig = mk('figure', 'chart'), plot = mk('div', 'plot');
+    fig.appendChild(plot);
+    var cap = mk('figcaption');
+    if (c.caption) cap.appendChild(html('p', 'cap', c.caption));
+    fig.appendChild(cap);
+    fig._chart = { plot: plot, c: c };
+    return fig;
+  }
+
+  var secs = [], lastNum = 0;
+  (C.sections || []).forEach(function (s, i) {
+    var el = mk('section', 'sec'), id = slug(s.id, i), media = [];
+    el.id = id;
+    var head = mk('p', 'head col');
+    head.appendChild(mk('span', 'num', s.num || String(i + 1).padStart(2, '0')));
+    if (s.kicker) head.appendChild(mk('span', 'kick', s.kicker));
+    el.appendChild(head);
+    var h2 = mk('h2', 'col', s.title || ''); el.appendChild(h2);
+    if (s.figure && s.figure.src) media.push(figure(s.figure));
+    if (s.chart && s.chart.points) media.push(chartBlock(s.chart));
+    if (s.film) media.push(filmBlock(s));
+    var P = s.paras || [], k = media.length ? Math.min(P.length, P.length > 3 ? 2 : 1) : P.length;
+    var A = P.slice(0, k), B = P.slice(k);
+    if (A.length) el.appendChild(prose(A));
+    media.forEach(function (m) { el.appendChild(m); });
+    var pull = s.pull ? html('blockquote', 'pull col', '<p></p>') : null;
+    if (pull) pull.firstChild.innerHTML = s.pull;
+    if (B.length >= 3 && pull) { var j = Math.ceil(B.length / 2); el.appendChild(prose(B.slice(0, j))); el.appendChild(pull); el.appendChild(prose(B.slice(j))); }
+    else { if (B.length) el.appendChild(prose(B)); if (pull) el.appendChild(pull); }
+    read.appendChild(el);
+    secs.push({ el: el, num: s.num || String(i + 1).padStart(2, '0'), title: s.title || '' });
+    lastNum = i + 1;
+  });
+
+  if (C.closing) {
+    var cl = mk('section', 'sec closing'); cl.id = 'end';
+    cl.appendChild(mk('h2', 'col', C.closing.title || ''));
+    if (C.closing.paras && C.closing.paras.length) cl.appendChild(prose(C.closing.paras));
+    var go = mk('div', 'go col');
+    var b = mk('a', 'btn', 'Open Wit'); b.href = '../app/';
+    b.insertAdjacentHTML('beforeend', '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>');
+    var hm = mk('a', 'blink', 'Back to usewit.dev'); hm.href = '../';
+    go.appendChild(b); go.appendChild(hm); cl.appendChild(go);
+    read.appendChild(cl);
+    secs.push({ el: cl, num: '', title: C.closing.title || '' });
+  }
+
+  if (C.sources && C.sources.length) {
+    var so = mk('section', 'sec sources'); so.id = 'sources';
+    var sh = mk('p', 'head col'); sh.appendChild(mk('span', 'num', 'Sources')); so.appendChild(sh);
+    var ol = mk('ol', 'col');
+    C.sources.forEach(function (x, i) {
+      var li = mk('li'); li.id = 'src-' + (i + 1);
+      li.appendChild(mk('span', 'i', String(i + 1).padStart(2, '0')));
+      var body = mk('div');
+      body.appendChild(html('div', 'cite', x.cite || ''));
+      if (x.url) { var a = mk('a', 'url', String(x.url).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')); a.href = x.url; a.rel = 'noopener'; body.appendChild(a); }
+      li.appendChild(body); ol.appendChild(li);
+    });
+    so.appendChild(ol); read.appendChild(so);
+    secs.push({ el: so, num: '', title: 'Sources' });
+  }
+
+  var mins = Math.max(1, Math.round(words / 230));
+  document.getElementById('readTime').textContent = 'A ' + mins + ' minute read';
+
+  /* contents, the current section in the bar, reading progress */
+  var menu = document.getElementById('menu'), toc = document.getElementById('toc'), tocN = document.getElementById('tocN'), tocT = document.getElementById('tocT'), bar = document.getElementById('bar'), prog = document.getElementById('prog');
+  secs.forEach(function (s) {
+    var li = mk('li'), a = mk('a'); a.href = '#' + s.el.id;
+    a.appendChild(mk('span', null, s.num)); a.appendChild(document.createTextNode(s.title));
+    a.addEventListener('click', function () { setMenu(false); });
+    li.appendChild(a); menu.appendChild(li); s.link = a;
+  });
+  function setMenu(v) { menu.classList.toggle('open', v); toc.setAttribute('aria-expanded', v ? 'true' : 'false'); if (v) { var c = menu.querySelector('[aria-current="true"]') || menu.querySelector('a'); if (c) c.focus({ preventScroll: true }); } }
+  toc.addEventListener('click', function (e) { e.stopPropagation(); setMenu(!menu.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!menu.contains(e.target)) setMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); toc.focus(); } });
+  var cur = -2;
+  function onScroll() {
+    var y = window.scrollY, H = window.innerHeight, max = Math.max(1, document.documentElement.scrollHeight - H), k = -1;
+    for (var i = 0; i < secs.length; i++) if (secs[i].el.getBoundingClientRect().top < H * 0.42) k = i;
+    if (k !== cur) {
+      cur = k;
+      tocN.textContent = k >= 0 ? secs[k].num : '';
+      tocT.textContent = k >= 0 ? secs[k].title : 'Contents'; toc.classList.toggle('top', k < 0 || !secs[k].num);
+      secs.forEach(function (s, i) { s.link.setAttribute('aria-current', i === k ? 'true' : 'false'); });
+    }
+    bar.classList.toggle('shade', y > 40);
+    prog.style.transform = 'scaleX(' + Math.min(1, y / max).toFixed(4) + ')';
+  }
+  var tick = false;
+  window.addEventListener('scroll', function () { if (!tick) { tick = true; requestAnimationFrame(function () { tick = false; onScroll(); }); } }, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  window.__behind = { secs: secs };
+})();
+</script>
+
+<script>
+/* The forgetting curve: Ebbinghaus's points on a log time axis, joined by a monotone curve (it never bends past a
+   point). Drawn at the plot's own width so the type stays the same size on every screen. */
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  function s(tag, at, parent) { var e = document.createElementNS(NS, tag); for (var k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; }
+  function when(m) {
+    if (m < 60) return Math.round(m) + ' min';
+    if (m < 1440) { var h = m / 60; return (h < 10 ? +h.toFixed(1) : Math.round(h)) + ' h'; }
+    var d = m / 1440; d = d < 10 ? +d.toFixed(1) : Math.round(d); return d + (d === 1 ? ' day' : ' days');
+  }
+  function monotone(P) {        // Fritsch-Carlson tangents, then the Hermite pieces as cubic Beziers
+    var n = P.length, d = [], m = [], i;
+    for (i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (i = 0; i < n - 1; i++) { if (!d[i]) { m[i] = m[i + 1] = 0; continue; } var a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b; if (h > 9) { var t = 3 / Math.sqrt(h); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; } }
+    var path = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
+    for (i = 0; i < n - 1; i++) { var dx = (P[i + 1][0] - P[i][0]) / 3; path += 'C' + (P[i][0] + dx).toFixed(1) + ' ' + (P[i][1] + m[i] * dx).toFixed(1) + ' ' + (P[i + 1][0] - dx).toFixed(1) + ' ' + (P[i + 1][1] - m[i + 1] * dx).toFixed(1) + ' ' + P[i + 1][0].toFixed(1) + ' ' + P[i + 1][1].toFixed(1); }
+    return path;
+  }
+  function draw(F) {
+    var plot = F.plot, c = F.c, pts = c.points.slice().sort(function (a, b) { return a[0] - b[0]; });
+    var W = Math.round(plot.clientWidth); if (!W || W === F.w) return; F.w = W;
+    var narrow = W < 520, Hh = narrow ? 250 : 320, L = 40, R = 12, T = 56, B = narrow ? 58 : 46;
+    var top = Math.max.apply(null, pts.map(function (p) { return p[1]; })), stepY = top > 60 ? 25 : 20, yMax = Math.ceil(top / stepY) * stepY;
+    var lx0 = Math.log10(pts[0][0]) - 0.22, lx1 = Math.log10(pts[pts.length - 1][0]) + 0.22;
+    var X = function (m) { return L + (Math.log10(m) - lx0) / (lx1 - lx0) * (W - L - R); }, Y = function (v) { return T + (1 - v / yMax) * (Hh - T - B); };
+    plot.textContent = '';
+    var svg = s('svg', { viewBox: '0 0 ' + W + ' ' + Hh, width: W, height: Hh, role: 'img', tabindex: '0', 'aria-label': 'Line chart: savings when relearning, from ' + pts[0][1] + '% after ' + when(pts[0][0]) + ' to ' + pts[pts.length - 1][1] + '% after ' + when(pts[pts.length - 1][0]) + '. Use the arrow keys to read each point.' }, plot);
+    var g = s('g', {}, svg);
+    for (var v = 0; v <= yMax; v += stepY) {
+      s('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v ? 'rgba(255,255,255,.075)' : 'rgba(255,255,255,.22)', 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, g);
+      s('text', { x: L - 10, y: Y(v) + 3.5, 'text-anchor': 'end' }, g).textContent = v + (v === yMax ? '%' : '');
+    }
+    s('text', { class: 'ttl', x: L, y: 14 }, g).textContent = 'Saved when relearning';
+    s('text', { class: 'ttl', x: W - R, y: Hh - 4, 'text-anchor': 'end' }, g).textContent = 'Time since learning (log scale)';
+    /* time labels under each point; one that would touch its neighbour drops to a second row */
+    var ends = [-1e9, -1e9];
+    pts.forEach(function (p) {
+      var x = X(p[0]), t = when(p[0]), w = t.length * 6.4, row = x - w / 2 > ends[0] + 8 ? 0 : (x - w / 2 > ends[1] + 8 ? 1 : -1);
+      s('line', { x1: x, x2: x, y1: Y(0), y2: Y(0) + 4, stroke: 'rgba(255,255,255,.3)', 'shape-rendering': 'crispEdges' }, g);
+      if (row < 0) return;
+      ends[row] = x + w / 2;
+      s('text', { x: x, y: Y(0) + 18 + row * 14, 'text-anchor': 'middle' }, g).textContent = t;
+    });
+    var P = pts.map(function (p) { return [X(p[0]), Y(p[1])]; });
+    var cross = s('line', { y1: T - 6, y2: Y(0), stroke: 'rgba(255,255,255,.28)', 'stroke-width': 1, opacity: 0, 'shape-rendering': 'crispEdges' }, svg);
+    s('path', { d: monotone(P), fill: 'none', stroke: '#fff', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .92 }, svg);
+    var dots = P.map(function (q) { return s('circle', { cx: q[0], cy: q[1], r: 3.2, fill: '#fff', stroke: '#040405', 'stroke-width': 2 }, svg); });
+    var first = pts[0], last = pts[pts.length - 1];
+    s('text', { class: 'lab', x: P[0][0] + 9, y: P[0][1] - 9 }, svg).textContent = first[1] + '%';
+    s('text', { class: 'lab', x: P[P.length - 1][0] - 2, y: P[P.length - 1][1] - 12, 'text-anchor': 'end' }, svg).textContent = last[1] + '%';
+    var rd = F.read || (F.read = document.createElement('div')); rd.className = 'read'; rd.setAttribute('aria-live', 'polite'); plot.appendChild(rd); rd.innerHTML = '';
+    var sel = -1;
+    function pick(i) {
+      if (i === sel) return; sel = i;
+      dots.forEach(function (d, k) { d.setAttribute('r', k === i ? 4.6 : 3.2); });
+      if (i < 0) { cross.setAttribute('opacity', 0); rd.innerHTML = ''; return; }
+      cross.setAttribute('x1', P[i][0]); cross.setAttribute('x2', P[i][0]); cross.setAttribute('opacity', 1);
+      rd.innerHTML = ''; var b = document.createElement('b'); b.textContent = pts[i][1] + '%'; rd.appendChild(b); rd.appendChild(document.createTextNode('saved after ' + when(pts[i][0])));
+    }
+    function near(cx) { var k = 0, best = 1e9; P.forEach(function (q, i) { var d = Math.abs(q[0] - cx); if (d < best) { best = d; k = i; } }); return k; }
+    svg.addEventListener('pointermove', function (e) { var r = svg.getBoundingClientRect(); pick(near((e.clientX - r.left) * W / r.width)); });
+    svg.addEventListener('pointerleave', function () { pick(-1); });
+    svg.addEventListener('blur', function () { pick(-1); });
+    svg.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { pick(Math.min(P.length - 1, sel + 1)); e.preventDefault(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { pick(Math.max(0, sel < 0 ? 0 : sel - 1)); e.preventDefault(); }
+    });
+    if (!F.table) {
+      var det = document.createElement('details'); det.className = 'data';
+      det.innerHTML = '<summary>The numbers</summary>';
+      var tb = document.createElement('table'), hr = tb.insertRow();
+      ['Time since learning', 'Saved when relearning'].forEach(function (h) { var th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+      pts.forEach(function (p) { var r = tb.insertRow(); r.insertCell().textContent = when(p[0]); r.insertCell().textContent = p[1] + '%'; });
+      det.appendChild(tb); plot.parentNode.querySelector('figcaption').appendChild(det); F.table = det;
+    }
+  }
+  var charts = [].slice.call(document.querySelectorAll('figure.chart')).map(function (f) { return f._chart; });
+  charts.forEach(draw);
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { charts.forEach(draw); }); charts.forEach(function (F) { ro.observe(F.plot); }); }
+  else window.addEventListener('resize', function () { charts.forEach(draw); });
+})();
+</script>
+
+<script>
+/* The soap film: the colour of a film of water at each thickness from nothing to two microns (light off its front and
+   back faces meeting itself: the Airy reflectance at n = 1.34, summed over the visible spectrum and seen through the CIE
+   1931 observer as fitted by Wyman, Sloan and Shirley). The same sum as filmStrip in Wit. The strip is that film,
+   thickening from left to right, its thickness drifting a little with place and time, as a real film does as it drains. */
+(function () {
+  var figs = [].slice.call(document.querySelectorAll('figure.film')); if (!figs.length) return;
+  var N = 512, LUT = new Uint8ClampedArray(N * 3);
+  (function () {
+    var rgb = new Float32Array(N * 3), mx = 1e-6, g = function (x, m, s1, s2) { var t = (x - m) / (x < m ? s1 : s2); return Math.exp(-0.5 * t * t); };
+    for (var i = 0; i < N; i++) {
+      var d = 2 * i / (N - 1), r2 = 0.0213, X = 0, Y = 0, Z = 0, wy = 0;
+      for (var k = 0; k < 44; k++) {
+        var l = 388 + k * 8, c = Math.cos(12.566371 * 1.34 * d * 1000 / l), Rf = 2 * r2 * (1 - c) / (1 + r2 * r2 - 2 * r2 * c);
+        var x = 1.056 * g(l, 599.8, 37.9, 31.0) + 0.362 * g(l, 442.0, 16.0, 26.7) - 0.065 * g(l, 501.1, 20.4, 26.2), y = 0.821 * g(l, 568.8, 46.9, 40.5) + 0.286 * g(l, 530.9, 16.3, 31.1), z = 1.217 * g(l, 437.0, 11.8, 36.0) + 0.681 * g(l, 459.0, 26.0, 13.8);
+        X += Rf * x; Y += Rf * y; Z += Rf * z; wy += y;
+      }
+      X /= wy; Y /= wy; Z /= wy; var o = i * 3;
+      rgb[o] = Math.max(0, 3.2406 * X - 1.5372 * Y - 0.4986 * Z); rgb[o + 1] = Math.max(0, -0.9689 * X + 1.8758 * Y + 0.0415 * Z); rgb[o + 2] = Math.max(0, 0.0557 * X - 0.2040 * Y + 1.0570 * Z);
+      mx = Math.max(mx, rgb[o], rgb[o + 1], rgb[o + 2]);
+    }
+    for (i = 0; i < N * 3; i++) LUT[i] = Math.round(255 * Math.pow(Math.min(1, rgb[i] / mx * 1.08), 1 / 2.2));      // light to screen (sRGB)
+  })();
+  var reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function thick(u, v, t) {                    // microns: a wedge from 0 to 2, bent a little by two slow waves
+    var d = 2 * u + 0.036 * (0.3 + u) * Math.sin(6.2832 * (0.7 * u + 0.32 * v) + 0.3 * t) + 0.022 * u * Math.sin(6.2832 * (1.4 * u - 0.45 * v) - 0.19 * t + 1.3);
+    return d < 0 ? 0 : d > 2 ? 2 : d;
+  }
+  var items = figs.map(function (f) {
+    var F = f._film, cv = F.cv, g = cv.getContext('2d'), it = { F: F, cv: cv, g: g, img: null, w: 0, h: 0, seen: false };
+    function size() { var w = Math.max(64, Math.round(cv.clientWidth / 2)), h = 40; if (w === it.w) return; it.w = w; it.h = h; cv.width = w; cv.height = h; it.img = g.createImageData(w, h); paint(it, reduce ? 0 : T()); }
+    it.size = size; size();
+    var wrap = F.wrap;
+    wrap.addEventListener('pointermove', function (e) {
+      var r = cv.getBoundingClientRect(), u = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), v = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      wrap.style.setProperty('--x', (u * r.width) + 'px'); F.at.style.left = (u * r.width) + 'px';
+      F.at.textContent = (thick(u, v, reduce ? 0 : T()) * 1000).toFixed(0) + ' nm'; wrap.classList.add('hov');
+    });
+    wrap.addEventListener('pointerleave', function () { wrap.classList.remove('hov'); });
+    return it;
+  });
+  function paint(it, t) {
+    var w = it.w, h = it.h, D = it.img.data, o = 0;
+    for (var y = 0; y < h; y++) { var v = y / (h - 1); for (var x = 0; x < w; x++) { var k = Math.round(thick(x / (w - 1), v, t) / 2 * (N - 1)) * 3; D[o] = LUT[k]; D[o + 1] = LUT[k + 1]; D[o + 2] = LUT[k + 2]; D[o + 3] = 255; o += 4; } }
+    it.g.putImageData(it.img, 0, 0);
+  }
+  var t0 = performance.now(); function T() { return (performance.now() - t0) / 1000; }
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { items.forEach(function (it) { it.size(); }); }); items.forEach(function (it) { ro.observe(it.cv); }); }
+  if (reduce) return;
+  if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { items.forEach(function (it) { if (it.cv === e.target) it.seen = e.isIntersecting; }); }); }); items.forEach(function (it) { io.observe(it.cv); }); }
+  else items.forEach(function (it) { it.seen = true; });
+  var last = 0;
+  (function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.hidden || now - last < 33) return; last = now;
+    var t = T(); items.forEach(function (it) { if (it.seen) paint(it, t); });
+  })(0);
+})();
+</script>
+
+<script>
+/* The sky: a spiral galaxy, its cloud drawn per pixel the way Wit's first screen draws it (log-polar noise wound along a
+   log spiral, the mind's colours, a thin ring of light round a dark eye), but here it has thickness and dust, and the
+   camera is tied to the reading. At the top the galaxy is seen from above at an angle, its eye behind the title; as you
+   read the camera tilts, draws back and drifts round the disc until, mid-page, it is seen almost edge-on, a thin band of
+   light with dust through it; by the end it has come round to the far side and looks into the eye again. Behind the text column it is kept
+   dark. Half resolution, at most 30 frames a second, nothing while the tab is hidden, one still frame (that still
+   follows the scroll) for reduced motion, and a plain dark page without WebGL. */
+(function () {
+  var cv = document.getElementById('sky'), root = document.documentElement;
+  var reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var FS = [
+'precision highp float;',
+'uniform vec2 uRes, uShift; uniform float uT, uTf, uGain, uCell, uStep, uNorm, uDust, uSE, uSD, uCap, uOc, uStar, uPix; uniform vec3 uE, uR, uU, uF; uniform vec4 uVeil;',
+'float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }',
+'float nw(vec2 p, float P){ vec2 i = floor(p), f = fract(p); vec2 j = vec2(i.x, mod(i.y, P)), k = vec2(i.x, mod(i.y + 1., P)); f = f*f*(3. - 2.*f);',
+'  return mix(mix(h2(j), h2(j + vec2(1., 0.)), f.x), mix(h2(k), h2(k + vec2(1., 0.)), f.x), f.y); }',
+'float fw(vec2 p, float P, float oc){ float a = .5, s = 0., w = 0.; oc = max(oc, 1.); for (int k = 0; k < 5; k++) { float m = clamp(oc - float(k), 0., 1.); if (m <= 0.) break; s += a*m*nw(p, P); w += a*m; p *= 2.; P *= 2.; a *= .5; } return s/w*.96875; }',
+'float fl(vec2 p, float P){ return .65*nw(p, P) + .35*nw(p*2., P*2.); }',
+'float sq(float x){ return x*x; }',
+'float vdc(float n){ float f = 0., b = .5; for (int i = 0; i < 4; i++) { f += b*mod(n, 2.); n = floor(n*.5); b *= .5; } return f; }',
+'float erfa(float x){ float e = exp(-2.*abs(x)*(1.1283792 + .1009*x*x)); return sign(x)*(1. - e)/(1. + e); }',
+'vec3 aces(vec3 x){ return clamp((x*(2.51*x + .03))/(x*(2.43*x + .59) + .14), 0., 1.); }',
+/* the cloud at a point of the disc's plane: its light, and how much dust is there */
+'vec3 cloud(vec2 hp, float oc, float gr, float rk, out float dust){',
+'  float q = max(length(hp), 1e-3), rr = q/3.6, lr = log(rr), th = atan(hp.y, hp.x) + uT*.008;',
+'  float sw = fract((th - 2.55*lr)/6.2831853), rho = lr*1.5 + uT*.014; vec2 q1 = vec2(rho*1.6, sw*6.);',
+'  float wv = fw(q1*2. + vec2(7.3, 0.), 12., oc), n = fw(q1 + vec2(wv*1.3, wv*.8), 6., oc), fil = fw(vec2(rho*4.5 + wv*1.8, sw*24. + wv*1.5), 24., oc);',
+'  float ridg = pow(1. - abs(2.*fil - 1.), 3.), arms = smoothstep(.36, .74, n);',
+'  float ck = fl(vec2(rho*.7 + 3.1, sw*3.), 3.), ck2 = fl(vec2(rho*.9 + 8.3, sw*5.), 5.);',
+/* colour clocks: each part of the cloud follows one of four slow clocks, so the colours change at different times */
+'  vec2 dr = vec2(mix(sin(uT*.15), sin(uT*.097 + 2.), smoothstep(.3, .7, ck)), mix(cos(uT*.12 + 4.), cos(uT*.078 + 1.), smoothstep(.3, .7, ck2)));',
+'  float hue = smoothstep(.38, .66, fw(vec2(rho*.8 + 5. + .32*dr.x, sw*3. + wv + .26*dr.y), 3., 3.));',
+'  hue = clamp(hue + .3*smoothstep(.9, .4, rr) - .4*smoothstep(.95, 1.9, rr), 0., 1.);',
+'  float hB = fl(vec2(rho*1.2 + 9. + .38*dr.y, sw*6. + wv*.6 - .32*dr.x), 6.), hC = fl(vec2(rho*1.7 + 14. - .36*dr.x, sw*4. + wv*.8 + .32*dr.y), 4.);',
+'  vec3 cA = mix(vec3(.07, .36, .6), vec3(.07, .58, .7), smoothstep(.42, .62, hB)); cA = mix(cA, vec3(.42, .3, .9), smoothstep(.5, .68, hC));',
+'  vec3 cB = mix(vec3(.95, .34, .3), vec3(.92, .28, .58), smoothstep(.46, .64, hC)); cB = mix(cB, vec3(1., .74, .4), smoothstep(.48, .7, hB)*smoothstep(1.1, .3, rr));',
+'  float kf = fw(vec2(rho*6. + wv*2.2, sw*36. + wv*1.6), 36., min(oc, 4.)), knot = smoothstep(.64, .84, kf)*arms*smoothstep(1.6, 2.8, q)*smoothstep(1.25, .8, rr);',
+'  float kt = .5 + .5*sin(uT*.035 + 18.85*ck), lum = .72 + .56*ck2;',
+'  float eye = smoothstep(1., 1.7, q), rim = exp(-sq((q - 1.45)/.42)), fall = 1./(1. + rr*rr*.9), edge = smoothstep(2.7, 1.5, rr);',
+'  vec3 wc = mix(cA, cB, hue); wc = mix(wc, vec3(1., .96, .92), clamp(rim*.85 + ridg*arms*.16*fall, 0., 1.));',
+'  vec3 col = wc*((arms*(.08 + .5*ridg) + .02)*(.2 + .8*fall)*lum*1.5 + rim*.34*(.5 + .5*ridg))*eye;',
+'  float rw = max(.03, 1.5*uPix/gr); col += vec3(exp(-sq((q - 1.05)/rw)), exp(-sq((q - 1.04)/rw)), exp(-sq((q - 1.03)/rw)))*.36*.03/rw*rk;',
+'  col += mix(vec3(1., .46, .66), vec3(1., .93, .86), kt)*knot*(.3 + 1.3*kt*kt*kt)*(.12 + .5*ridg)*smoothstep(.06, .3, gr);',
+'  dust = (.2 + .8*smoothstep(.36, .68, wv)*(1. - .55*arms))*smoothstep(1.25, 2.3, q)*edge;',
+'  return col*edge*exp(-max(0., q - 3.8)/2.4);',
+'}',
+'void main(){',
+'  vec2 nd = gl_FragCoord.xy/uRes*2. - 1. - uShift;',
+'  vec3 rd = normalize(uF + uR*nd.x*uTf*uRes.x/uRes.y + uU*nd.y*uTf), col = vec3(0.); float Tr = 1.;',
+/* the disc is a slab: its light is spread a little above and below the plane (SE), its dust more tightly (SD). A ray
+   crosses it in up to five pieces; each piece's share of light and dust is integrated exactly across the slab's
+   height, and the cloud is read once per piece, where the piece is nearest the plane */
+'  float SE = uSE, SD = uSD; const float RM = 9.8;',
+'  float a = dot(rd.xz, rd.xz), b = dot(uE.xz, rd.xz), c = dot(uE.xz, uE.xz) - RM*RM, D = b*b - a*c;',
+'  if (D > 0. && a > 1e-8) {',
+'    float sD = sqrt(D), t0 = max((-b - sD)/a, 0.), t1 = (-b + sD)/a, L = 2.6*SE;',
+'    if (abs(rd.y) > 1e-6) { float ta = (-L - uE.y)/rd.y, tb = (L - uE.y)/rd.y; t0 = max(t0, min(ta, tb)); t1 = min(t1, max(ta, tb)); }',
+'    else if (abs(uE.y) > L) t1 = -1.;',
+'    if (t1 > t0) {',
+'      float nf = clamp((t1 - t0)*sqrt(a)/uStep + 1., 1., 8.), gr = max(abs(rd.y), .02), y0 = uE.y + rd.y*t0, y1 = uE.y + rd.y*t1, W, Wd, du0 = 0., mw = 0.;',
+'      if (abs(y1 - y0) > 1e-4) { W = .5*(erfa(y1/SE) - erfa(y0/SE))/rd.y; Wd = .5*(erfa(y1/SD) - erfa(y0/SD))/rd.y; }',
+'      else { W = exp(-sq(y0/SE))/(SE*1.7724539)*(t1 - t0); Wd = exp(-sq(y0/SD))/(SD*1.7724539)*(t1 - t0); }',
+'      vec3 acc = vec3(0.);',
+/* the crossing is read at its middle first (where the ray meets the plane), then at more points in a nested order,
+   each fading in as the crossing grows longer, so nothing jumps from one pixel to the next */
+'      for (int k = 0; k < 8; k++) {',
+'        float m = clamp(nf - float(k), 0., 1.); if (m <= 0.) break;',
+'        float tk = mix(t0, t1, vdc(float(k + 1))), yk = uE.y + rd.y*tk, du, fr;',
+'        vec3 e = cloud((uE + rd*tk).xz, (k == 0 ? uOc : uOc - 1.2) - 1.3*smoothstep(.25, .04, gr), gr, k == 0 ? 1. : 0., du);',
+'        if (k == 0) du0 = du;',
+'        fr = abs(yk - y0) > 1e-4 ? .5*(erfa(yk/SD) - erfa(y0/SD))/rd.y : exp(-sq(y0/SD))/(SD*1.7724539)*(tk - t0);',
+'        float wk = m*exp(-sq(yk/SE));',
+'        acc += e*wk*exp(-uDust*du0*min(fr, 7.)); mw += wk;',
+'      }',
+'      col = acc/max(mw, 1e-6)*min(W*uNorm, uCap); Tr = exp(-uDust*du0*min(Wd, 7.));',
+'    }',
+'  }',
+/* a few stars, fixed in the sky, so they turn with the camera */
+'  float lat = asin(clamp(rd.y, -1., 1.)), lon = atan(-rd.x, -rd.z);',
+'  vec2 sc = vec2(lon*cos(lat), lat)/uCell, si = floor(sc), sf = fract(sc) - .5;',
+'  float sb = step(uStar, h2(si + 3.1))*pow(h2(si + 11.7), 5.); vec2 so = (vec2(h2(si + 5.3), h2(si + 7.9)) - .5)*.55;',
+'  col += mix(vec3(.72, .84, 1.), vec3(1., .86, .7), h2(si + 9.2))*sb*exp(-dot(sf - so, sf - so)*24.)*1.3*Tr;',
+/* kept dark behind the text column */
+'  col *= uGain*(1. - uVeil.z*smoothstep(uVeil.y + uVeil.w, uVeil.y - uVeil.w*.2, abs(gl_FragCoord.x - uVeil.x)));',
+'  col = max(col, 0.); col = max(mix(vec3(dot(col, vec3(.3, .55, .15))), col, 1.35), 0.)*1.5; float mx = max(col.r, max(col.g, col.b));',
+'  col = pow(mix(col/max(mx, 1e-5)*aces(vec3(mx)).r, aces(col), .42), vec3(1./2.2))*.9;',
+'  col *= .965 + .07*h2(gl_FragCoord.xy + floor(uT*12.)*17.);',
+'  gl_FragColor = vec4(col, 1.);',
+'}'].join('\n');
+
+  var gl = null, prog = null, U = {}, dead = false;
+  function init() {
+    try { gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' }) || cv.getContext('experimental-webgl'); } catch (e) { gl = null; }
+    if (!gl) return false;
+    function sh(ty, src) { var o = gl.createShader(ty); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) || 'shader'); return o; }
+    try {
+      prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 aP; void main(){ gl_Position = vec4(aP, 0., 1.); }'));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.bindAttribLocation(prog, 0, 'aP'); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link');
+    } catch (e) { if (window.console) console.warn('Behind Wit: the sky is plain', e); gl = null; return false; }
+    gl.useProgram(prog);
+    ['uRes', 'uShift', 'uT', 'uTf', 'uGain', 'uCell', 'uStep', 'uNorm', 'uDust', 'uSE', 'uSD', 'uCap', 'uOc', 'uStar', 'uPix', 'uE', 'uR', 'uU', 'uF', 'uVeil'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    return true;
+  }
+  if (!init()) { root.classList.add('nogl'); return; }
+  cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); dead = true; });
+  cv.addEventListener('webglcontextrestored', function () { dead = !init(); if (dead) root.classList.add('nogl'); else kick(); });
+
+  /* the camera's path through the reading: s runs 0 (top) to 1 (end). Elevation above the disc (radians; below it is
+     negative), distance, turn round the disc's axis, roll, how bright, and where the disc's centre sits on screen */
+  var KS = [0, 0.1, 0.25, 0.38, 0.5, 0.62, 0.75, 0.9, 1];
+  var PATH = {
+    el:   [0.62, 0.5, 0.2, 0.085, 0.06, 0.085, 0.2, 0.5, 0.62],
+    dist: [6, 7, 16, 32, 40, 34, 18, 7.2, 6.2],
+    fov:  [0.2, 0.2, 0.17, 0.135, 0.125, 0.13, 0.16, 0.2, 0.2],
+    turn: [0, 0.1, 0.5, 1.1, 1.5, 1.9, 2.4, 2.9, 3.05],
+    roll: [0, 0.02, 0.07, 0.11, 0.12, 0.11, 0.07, 0.02, 0],
+    gain: [1, 0.8, 0.6, 0.6, 0.62, 0.6, 0.6, 0.8, 0.95],
+    se:   [0.1, 0.1, 0.1, 0.13, 0.17, 0.13, 0.1, 0.1, 0.1],
+    sy:   [0, 0, 0, -0.05, -0.08, -0.05, 0, 0, 0]
+  };
+  function mono(xs, ys) {
+    var n = xs.length, d = [], m = [], i;
+    for (i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+    m[0] = 0; m[n - 1] = 0;
+    for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (i = 0; i < n - 1; i++) { if (!d[i]) { m[i] = m[i + 1] = 0; continue; } var a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b; if (h > 9) { var t = 3 / Math.sqrt(h); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; } }
+    return function (x) {
+      if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1];
+      var j = 0; while (x > xs[j + 1]) j++;
+      var hh = xs[j + 1] - xs[j], t = (x - xs[j]) / hh, t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * ys[j] + (t3 - 2 * t2 + t) * hh * m[j] + (-2 * t3 + 3 * t2) * ys[j + 1] + (t3 - t2) * hh * m[j + 1];
+    };
+  }
+  var F = {}; for (var k in PATH) F[k] = mono(KS, PATH[k]);
+
+  /* where things are on the page, measured when it changes size: the hero's title, the start of the reading and of the
+     close, and the blocks of running text (behind which the sky is kept dark) */
+  var M = { title: 0, heroH: 300, first: 1, close: 2, max: 3, prose: [] }, Wv = 1, Hv = 1;
+  function measure() {
+    Wv = window.innerWidth; Hv = window.innerHeight;
+    var y = window.scrollY, r = function (el) { var b = el.getBoundingClientRect(); return [b.top + y, b.bottom + y]; };
+    var t = document.getElementById('heroKicker'), lede = document.getElementById('heroLede'), secs = document.querySelectorAll('#read .sec');
+    if (t && lede) { var a = r(t), b = r(lede); M.title = (a[0] + b[1]) / 2; M.heroH = b[1] - a[0]; }
+    M.first = secs.length ? r(secs[0])[0] : Hv;
+    var cl = document.getElementById('end'); M.close = cl ? r(cl)[0] : document.documentElement.scrollHeight;
+    M.max = Math.max(1, document.documentElement.scrollHeight - Hv);
+    M.prose = [].slice.call(document.querySelectorAll('#read .sec')).map(function (sec) { var a = r(sec), f = sec.firstElementChild; return [f ? r(f)[0] - 24 : a[0], a[1]]; });
+    var foot = document.querySelector('.end nav'); if (foot) { var fr = r(foot); M.prose.push([fr[0] - 60, fr[1] + 30]); }
+    var col = document.querySelector('#read .col'); M.colW = col ? col.getBoundingClientRect().width : 660;
+  }
+  function progress(y) {                       // scroll position to the camera's place on its path
+    var A = [[0, 0], [Math.max(1, M.first - Hv * 0.3), 0.1], [Math.max(2, M.close - Hv * 0.55), 0.9], [Math.max(3, M.max), 1]];
+    for (var i = 0; i < A.length - 1; i++) A[i + 1][0] = Math.max(A[i + 1][0], A[i][0] + 1);
+    if (y <= 0) return 0;
+    for (i = 0; i < A.length - 1; i++) if (y <= A[i + 1][0]) return A[i][1] + (A[i + 1][1] - A[i][1]) * (y - A[i][0]) / (A[i + 1][0] - A[i][0]);
+    return 1;
+  }
+  function textCover(y) {                      // how much of the middle of the window is running text, 0 to 1
+    var lo = y + Hv * 0.18, hi = y + Hv * 0.82, s = 0;
+    M.prose.forEach(function (p) { s += Math.max(0, Math.min(hi, p[1]) - Math.max(lo, p[0])); });
+    return Math.min(1, s / (hi - lo));
+  }
+
+  var scale = 0.5, LEVELS = [0.5, 0.4, 0.32], level = 0;
+  function size() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.max(LEVELS[level], Math.min(0.75, LEVELS[level] * dpr));
+    scale = k; cv.width = Math.max(32, Math.round(cv.clientWidth * k)); cv.height = Math.max(32, Math.round(cv.clientHeight * k));
+  }
+
+  var sy = window.scrollY, cover = textCover(sy), T0 = performance.now(), Tfix = 40, OVR = null;
+  var K = { se: 0.13, sd: 0.05, cap: 8, step: 1.5, norm: 0.58, dust: 0.15, star: 0.987, tf: 0.2 };
+  function camera(y) {
+    var s = OVR && OVR.s != null ? OVR.s : progress(y), asp = Wv / Hv, el = F.el(s), d = F.dist(s), ph = F.turn(s), ro = F.roll(s); K.tf = F.fov(s); K.se = F.se(s); K.sd = K.se * 0.36;
+    if (OVR) { if (OVR.el != null) el = OVR.el; if (OVR.dist != null) d = OVR.dist; if (OVR.turn != null) ph = OVR.turn; if (OVR.roll != null) ro = OVR.roll; if (OVR.tf != null) K.tf = OVR.tf; }
+    /* a tall window looks more from above, so the eye is rounder and holds the words, and stands off further so the
+       disc still spans it */
+    var w = Math.min(1, Math.max(0, (y - Hv * 0.1) / (Hv * 0.9))); w = w * w * (3 - 2 * w);
+    var D0 = d, tall = Math.max(0, 1 - Math.min(1, asp)); el += (el / 0.62) * 0.55 * tall; d *= Math.min(2.4, Math.max(1, (1.45 - 0.4 * tall) / asp));
+    d *= 1 - (1 - Math.min(1, Math.max(0.72, 0.5 * Hv / (M.heroH + 70)))) * (1 - w);
+    var ce = Math.cos(el), E = [d * ce * Math.sin(ph), d * Math.sin(el), d * ce * Math.cos(ph)];
+    var Fw = [-E[0] / d, -E[1] / d, -E[2] / d], R = [-Fw[2], 0, Fw[0]], rl = Math.hypot(R[0], R[2]); R = [R[0] / rl, 0, R[2] / rl];
+    var Up = [R[1] * Fw[2] - R[2] * Fw[1], R[2] * Fw[0] - R[0] * Fw[2], R[0] * Fw[1] - R[1] * Fw[0]];
+    var cr = Math.cos(ro), sr = Math.sin(ro);
+    var R2 = [R[0] * cr + Up[0] * sr, R[1] * cr + Up[1] * sr, R[2] * cr + Up[2] * sr], U2 = [Up[0] * cr - R[0] * sr, Up[1] * cr - R[1] * sr, Up[2] * cr - R[2] * sr];
+    /* at the top the eye sits behind the title and rises with it as the page moves, then hands over to the path */
+    var hero = 1 - 2 * (M.title - Hv * 0.035 - y * 0.8) / Hv;     /* the ring's near side looks bigger, so its middle sits a little low: aim a little high */
+    var r = { E: E, F: Fw, R: R2, U: U2, gain: F.gain(s), shift: hero * (1 - w) + F.sy(s) * w, s: s, d: D0 };
+    if (OVR) { if (OVR.gain != null) r.gain = OVR.gain; if (OVR.shift != null) r.shift = OVR.shift; }
+    return r;
+  }
+  function draw(now) {
+    if (!gl || dead) return;
+    var c = camera(sy), t = reduce ? Tfix : Tfix + (now - T0) / 1000, tf = K.tf;
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform2f(U.uRes, cv.width, cv.height);
+    gl.uniform2f(U.uShift, 0, c.shift);
+    gl.uniform1f(U.uT, t); gl.uniform1f(U.uTf, tf);
+    gl.uniform1f(U.uGain, c.gain * (1 - 0.22 * cover));
+    gl.uniform1f(U.uCell, 2.7 * 2 * tf / cv.height);
+    gl.uniform1f(U.uStep, K.step); gl.uniform1f(U.uNorm, K.norm); gl.uniform1f(U.uDust, K.dust); gl.uniform1f(U.uSE, K.se); gl.uniform1f(U.uSD, K.sd); gl.uniform1f(U.uCap, K.cap); gl.uniform1f(U.uStar, K.star);
+    gl.uniform1f(U.uOc, Math.max(2.5, Math.min(5, 5.3 - 1.5 * Math.log2(c.d / 6)))); gl.uniform1f(U.uPix, 2 * tf * Math.hypot(c.E[0], c.E[1], c.E[2]) / cv.height);
+    gl.uniform3fv(U.uE, c.E); gl.uniform3fv(U.uF, c.F); gl.uniform3fv(U.uR, c.R); gl.uniform3fv(U.uU, c.U);
+    var half = (Math.min(M.colW || 660, Wv) / 2 + 44) * scale;
+    var vk = Math.min(1, cover / 0.55); vk = vk * vk * (3 - 2 * vk);
+    gl.uniform4f(U.uVeil, cv.width / 2, half, 0.9 * vk, 190 * scale);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!cv.classList.contains('on')) cv.classList.add('on');
+  }
+
+  /* the loop: the scroll is eased so the camera glides; at most 30 frames a second while anything moves, and fewer
+     when only the slow drift does */
+  var raf = 0, last = 0, lastTick = 0, slow = 0, frames = 0;
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden || dead) return;
+    var dt = Math.min(0.1, (now - (lastTick || now)) / 1000); lastTick = now;
+    var y = window.scrollY, ease = 1 - Math.exp(-dt / 0.35);
+    sy += (y - sy) * ease; if (Math.abs(y - sy) < 0.5) sy = y;
+    cover += (textCover(sy) - cover) * (1 - Math.exp(-dt / 0.7));
+    var moving = sy !== y, gap = now - last;
+    if (gap < (moving ? 33 : 48)) return;
+    if (last && ++frames > 40 && level < LEVELS.length - 1) { slow = slow * 0.94 + (gap > 70 ? 0.06 : 0); if (slow > 0.5) { level++; slow = 0; frames = 0; size(); } }
+    last = now; draw(now);
+  }
+  var pend = false;
+  function kick() {                             // reduced motion: one frame whenever something changes
+    if (pend) return; pend = true;
+    requestAnimationFrame(function (now) { pend = false; sy = window.scrollY; cover = textCover(sy); draw(now); });
+  }
+  function relayout() { measure(); size(); if (reduce) kick(); }
+  measure(); size();
+  if (window.ResizeObserver) new ResizeObserver(relayout).observe(document.getElementById('read'));
+  window.addEventListener('resize', relayout);
+  window.addEventListener('load', relayout);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+  if (reduce) { window.addEventListener('scroll', kick, { passive: true }); kick(); }
+  else raf = requestAnimationFrame(frame);
+
+  window.__sky = {
+    still: function (y, t) { sy = y; cover = textCover(y); Tfix = t == null ? 40 : t; var r = reduce; reduce = true; draw(performance.now()); reduce = r; },
+    stop: function () { cancelAnimationFrame(raf); raf = 0; },
+    camera: function (y) { return camera(y); },
+    set: function (o, k) { OVR = o; if (k) for (var x in k) K[x] = k[x]; },
+    M: M
+  };
+})();
+</script>
+</body>
+</html>
