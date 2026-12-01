@@ -20,7 +20,7 @@
 
   /* The ion tail's centre and half-width at S (0 at the nucleus, 1 at the frame's edge), across the tail in L: it leaves
      the head on the dust tail's near side and drifts away from it, widening. Shared by the shader and the pointer. */
-  var ION = { c0: 0.010, c1: -0.062, w0: 0.005, w1: 0.030 };
+  var ION = { c0: 0.002, c1: -0.058, w0: 0.006, w1: 0.028 };
   function ionC(S) { return ION.c0 + ION.c1 * Math.max(S, 0); }
   function ionW(S) { return ION.w0 + ION.w1 * Math.max(S, 0); }
 
@@ -28,26 +28,34 @@
   var G = { ns: 64, nu: 16, s0: -0.05, s1: 1.35, u0: -2.6, u1: 2.6, max: 0.03 };
 
   /* Stars: one tile of sky, repeated if the window is wider. */
-  var TILE = 2048, MARGIN = 48;
+  var TILE = 2048, MARGIN = 48, STAR_GAIN = 0.6, HERO_SCALE = 1.0;
+
+  /* The photograph's brightest stars, where they stand by the comet (S along it, T across, in tail-lengths), so that
+     the same ones shine through and beside the tail: flux and colour (two are warm). */
+  var HEROES = [[0.328, -0.077, 30], [0.801, 0.052, 28], [0.032, -0.110, 27], [0.605, 0.062, 25], [0.019, -0.112, 24],
+    [0.507, 0.063, 24], [-0.031, -0.179, 22], [0.439, 0.026, 21], [0.463, 0.055, 20, 1], [0.133, -0.289, 18],
+    [0.763, 0.391, 18], [0.656, -0.042, 17], [0.644, 0.034, 17, 1], [0.256, -0.382, 17]];
 
   function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function hash1(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
   function sstep(a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
   /* The sky's stars, by flux (linear light, a fully lit CSS pixel = 1) and colour: most white, some warm, a few blue.
-     How bright they run is the photograph's own spread: the share of its stars that peak above each level (of 255). */
+     How bright they run is the photograph's own spread: the share of its stars that peak above each level (of 255),
+     with the bright end carried on past where its stars saturate (there they are judged by the size of their discs). */
   var PEAKS = [[6, 1], [12, 0.78], [20, 0.68], [30, 0.59], [50, 0.43], [80, 0.26], [120, 0.13], [180, 0.05], [260, 0.012], [420, 0.0015]];
   function makeStars() {
-    var R = rng(20221), n = 5400, pos = new Float32Array(n * 4), col = new Float32Array(n * 3);
+    var R = rng(20221), n = 10800, pos = new Float32Array(n * 4), col = new Float32Array(n * 3);
     for (var i = 0; i < n; i++) {
       var pr = Math.max(R(), 0.0015), j = 1;
       while (j < PEAKS.length - 1 && PEAKS[j][1] > pr) j++;
       var a = PEAKS[j - 1], b = PEAKS[j], t = Math.log(pr / a[1]) / Math.log(b[1] / a[1]);
       var peak = Math.exp(Math.log(a[0]) + (Math.log(b[0]) - Math.log(a[0])) * Math.min(1, Math.max(0, t)));
       var f = 1.9 * Math.pow(peak / 255, 2.2) / 0.6;
+      f = Math.min(4.5, f * (1 + STAR_GAIN * Math.min(f, 1.5)));
       var k = R(), c;
-      if (k < 0.13) { var w = R(); c = [1, 0.80 - 0.14 * w, 0.56 - 0.20 * w]; }            // warm: yellow to orange
-      else if (k < 0.21) { c = [0.70, 0.83, 1]; }                                       // faintly blue
+      if (k < 0.07) { var w = R(); c = [1, 0.90 - 0.12 * w, 0.74 - 0.2 * w]; }             // warm: yellow to orange
+      else if (k < 0.11) { c = [0.82, 0.91, 1]; }                                       // faintly blue
       else { var v = R() * 0.08; c = [1, 0.985 - v * 0.3, 0.95 - v * 0.2 + (R() - 0.5) * 0.06]; }
       pos[i * 4] = R() * TILE; pos[i * 4 + 1] = R() * TILE; pos[i * 4 + 2] = f; pos[i * 4 + 3] = R();
       col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
@@ -108,8 +116,10 @@
     }
 
     /* The threads, worked out once: one period of the ion tail's streamers along its length (v), across it (u, -2..2 of
-       its half-widths). r: fine threads, the zero lines of stretched gradient noise; g: broad bundles of them;
-       b: the dust tail's faint striations; a: knots and thinning along the length. */
+       its half-widths). Each is a zero line of stretched gradient noise, drawn as a fine bright line with dark sky on
+       either side. r: a few distinct strands, for the tail near the head; g: many fine long threads, for the far tail;
+       b: the dust tail's striations; a: bundles and knots, where the threads gather and brighten or thin out.
+       Narrow and tall (256 x 2048), because the tail is seen squeezed across and stretched along. */
     var PATTERN = program(FULL_VS, `
 uniform vec2 uSize;
 vec2 gr(vec2 i, float py){ i.y = mod(i.y, py); float a = 6.2831853 * h12(i + 0.5); return vec2(cos(a), sin(a)); }
@@ -120,28 +130,23 @@ float gn(vec2 p, float py){
   float c = dot(gr(i + vec2(0.0, 1.0), py), f - vec2(0.0, 1.0)), d = dot(gr(i + vec2(1.0, 1.0), py), f - vec2(1.0, 1.0));
   return 1.414 * mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
 }
-float ridge(float n, float k){ return pow(clamp(1.0 - abs(n), 0.0, 1.0), k); }
+float ln(float n, float w){ return exp(-n * n / (w * w)); }
 void main(){
   vec2 q = gl_FragCoord.xy / uSize;
   float u = q.x * 4.0 - 2.0, v = q.y;
   // the threads lean, bunch and spread like smoke: the field is folded at three scales before they are drawn
-  float uw = u + 0.18 * gn(vec2(u * 0.9 + 3.1, v * 7.0), 7.0) + 0.09 * gn(vec2(u * 2.0 - 1.3, v * 16.0), 16.0) + 0.035 * gn(vec2(u * 4.5 + 8.0, v * 34.0), 34.0);
-  // threads: soft ridges that come and go along their length
-  float th = 1.00 * ridge(gn(vec2(uw * 2.3, v * 8.0), 8.0), 2.5) * smoothstep(-0.55, 0.6, gn(vec2(uw * 1.3 + 4.0, v * 13.0), 13.0))
-           + 0.70 * ridge(gn(vec2(uw * 4.6 + 11.0, v * 14.0), 14.0), 3.0) * smoothstep(-0.55, 0.6, gn(vec2(uw * 2.2 + 9.0, v * 19.0), 19.0))
-           + 0.45 * ridge(gn(vec2(uw * 8.5 + 37.0, v * 24.0), 24.0), 4.0)
-           + 0.25 * ridge(gn(vec2(uw * 15.0 + 71.0, v * 36.0), 36.0), 5.0);
-  // strands: a few broad bundles of them, with gaps between
-  float bu = 0.6 * ridge(gn(vec2(uw * 1.4 + 5.0, v * 6.0), 6.0), 1.8) + 0.5 * ridge(gn(vec2(uw * 2.5 + 1.0, v * 10.0), 10.0), 2.2);
-  bu *= 0.5 + 0.5 * smoothstep(-0.5, 0.5, gn(vec2(uw * 1.1 + 2.0, v * 9.0), 9.0));
-  // the dust's striations: short, wavering, broken fibres
-  float us = u + 0.12 * gn(vec2(u * 1.3 + 7.0, v * 9.0), 9.0) + 0.04 * gn(vec2(u * 3.7, v * 23.0), 23.0);
-  float st = 0.45 * ridge(gn(vec2(us * 8.0 + 3.0, v * 9.0), 9.0), 2.5) * smoothstep(-0.5, 0.5, gn(vec2(u * 3.0 + 1.0, v * 14.0), 14.0))
-           + 0.35 * ridge(gn(vec2(us * 17.0 + 17.0, v * 14.0), 14.0), 3.0) * smoothstep(-0.5, 0.5, gn(vec2(u * 5.0 + 6.0, v * 21.0), 21.0))
-           + 0.30 * (0.5 + 0.5 * gn(vec2(u * 9.0 + 2.0, v * 40.0), 40.0));
-  // knots and thinning along the length
-  float kn = 0.5 + 0.45 * gn(vec2(uw * 1.4 + 2.0, v * 14.0), 14.0) + 0.25 * gn(vec2(uw * 3.1, v * 29.0), 29.0);
-  gl_FragColor = vec4(clamp(th * 0.5, 0.0, 1.0), clamp(bu, 0.0, 1.0), clamp(st, 0.0, 1.0), clamp(kn, 0.0, 1.0));
+  float uw = u + 0.16 * gn(vec2(u * 0.9 + 3.1, v * 12.0), 12.0) + 0.07 * gn(vec2(u * 2.1 - 1.3, v * 28.0), 28.0) + 0.022 * gn(vec2(u * 4.6 + 8.0, v * 60.0), 60.0);
+  float c = ln(gn(vec2(uw * 2.0 + 0.5, v * 9.0), 9.0), 0.17) * smoothstep(-0.6, 0.45, gn(vec2(uw * 1.1 + 4.0, v * 16.0), 16.0))
+          + 0.85 * ln(gn(vec2(uw * 3.2 + 11.0, v * 13.0), 13.0), 0.16) * smoothstep(-0.6, 0.45, gn(vec2(uw * 1.6 + 9.0, v * 21.0), 21.0));
+  float f = ln(gn(vec2(uw * 5.5 + 37.0, v * 14.0), 14.0), 0.2) * smoothstep(-0.7, 0.4, gn(vec2(uw * 2.4 + 2.0, v * 24.0), 24.0))
+          + 0.8 * ln(gn(vec2(uw * 8.7 + 71.0, v * 19.0), 19.0), 0.22) * smoothstep(-0.7, 0.4, gn(vec2(uw * 3.6 + 6.0, v * 31.0), 31.0))
+          + 0.45 * ln(gn(vec2(uw * 13.0 + 23.0, v * 25.0), 25.0), 0.25);
+  float us = u + 0.1 * gn(vec2(u * 1.3 + 7.0, v * 11.0), 11.0) + 0.035 * gn(vec2(u * 3.7, v * 27.0), 27.0);
+  float st = 0.55 * ln(gn(vec2(us * 7.0 + 3.0, v * 10.0), 10.0), 0.3) * smoothstep(-0.5, 0.5, gn(vec2(u * 2.6 + 1.0, v * 16.0), 16.0))
+           + 0.45 * ln(gn(vec2(us * 15.0 + 17.0, v * 15.0), 15.0), 0.3) * smoothstep(-0.5, 0.5, gn(vec2(u * 4.4 + 6.0, v * 23.0), 23.0))
+           + 0.25 * (0.5 + 0.5 * gn(vec2(u * 9.0 + 2.0, v * 44.0), 44.0));
+  float md = (0.45 + 0.55 * smoothstep(-0.45, 0.55, gn(vec2(uw * 1.2 + 2.0, v * 7.0), 7.0))) * (0.66 + 0.26 * gn(vec2(uw * 1.9, v * 23.0), 23.0) + 0.12 * gn(vec2(uw * 3.3 + 5.0, v * 41.0), 41.0));
+  gl_FragColor = vec4(clamp(c * 0.8, 0.0, 1.0), clamp(f * 0.6, 0.0, 1.0), clamp(st, 0.0, 1.0), clamp(md, 0.0, 1.0));
 }`);
 
     /* The comet itself, soft parts only, at a reduced resolution: dust, ion tail and coma, in linear light, then
@@ -149,22 +154,29 @@ void main(){
     var TAIL = program(FULL_VS, `
 uniform sampler2D uPat, uGust;
 uniform vec2 uRes, uVC, uN, uA, uOH, uOT;
-uniform float uQ, uL, uT, uFlow, uHead, uExpo, uFade;
+uniform float uQ, uL, uT, uFlow, uHead, uExpo;
 uniform vec3 uCam;
 uniform vec4 uK1, uK2;
 uniform vec2 uSw, uLean;
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h12(i), h12(i + vec2(1.0, 0.0)), f.x), mix(h12(i + vec2(0.0, 1.0)), h12(i + vec2(1.0, 1.0)), f.x), f.y); }
 float gs(float x, float w){ return exp(-x * x / (w * w)); }
-// a kink travelling up the tail: beyond it the ion tail is set aside (k.y), braided for a short stretch (k.z), and
-// thinned just past it, as if the tail had been cut (k.w)
-void kink(vec4 k, float S, float u0, inout float off, inout float tw, inout float wid, inout float dim){
-  float x = S - k.x;
-  off += k.y * smoothstep(-0.022, 0.03, x) * (1.0 - 0.55 * smoothstep(0.02, 0.45, x));
-  float win = smoothstep(-0.01, 0.025, x) * (1.0 - smoothstep(0.06, 0.15, x));
-  tw += k.z * win * (1.7 * (vn(vec2(x * 70.0 - uT * 0.05, u0 * 1.2 + k.x * 31.0)) - 0.5) + 0.5 * sin(x * 90.0 + u0 * 1.4));
-  wid += 16.0 * abs(k.y) * smoothstep(0.0, 0.16, x);
-  dim *= (1.0 + 2.2 * abs(k.y) / 0.016 * 0.35 * gs(x + 0.012, 0.012)) * (1.0 - k.w * gs(x - 0.02, 0.018));
+// how far a kink carries a strand, by where it is across the tail (the outer ones all the way, the inner ones hardly),
+// and how deep it lies in the tail (so that, twisted, the strands pass in front of one another)
+float carry(float u){ return 0.08 + 0.92 * smoothstep(0.55, -0.75, u); }
+float depth(float u){ return 0.19 * sin(u * 4.1 + 1.3); }
+// a kink travelling up the tail, at k.x, throwing the outer strands k.y half-widths: they jog outward in two steps, a
+// Z; between the steps they twist round one another and brighten, and the tail pinches; above it, it fans out wider;
+// just past the first step it thins, as if cut
+void kink(vec4 k, float S, inout float dsp, inout float tws, inout float hot, inout float fan, inout float dim, inout float gone){
+  float x = S - k.x, a = abs(k.y);
+  dsp += k.y * (0.55 * smoothstep(-0.02, 0.026, x) + 0.45 * smoothstep(0.098, 0.142, x)) * (1.0 - 0.75 * smoothstep(0.16, 0.5, x));
+  float mid = smoothstep(-0.01, 0.024, x) * (1.0 - smoothstep(0.108, 0.155, x));
+  tws += a * mid * sin(3.14159 * clamp((x + 0.004) / 0.15, 0.0, 1.0));
+  hot += a * mid;
+  fan += a * 0.3 * smoothstep(0.1, 0.32, x) * (1.0 - 0.6 * smoothstep(0.45, 0.9, x));
+  dim *= 1.0 - 0.3 * a * gs(x - 0.004, 0.01);
+  gone = max(gone, min(a, 1.0) * smoothstep(0.12, 0.34, x));   // past it, the filament that went through it fades
 }
 void main(){
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uQ;
@@ -174,65 +186,83 @@ void main(){
   vec2 d = p - uN - mix(uOH, uOT, smoothstep(0.0, 1.0, s0));
   float S = dot(d, uA) / uL, T = dot(d, nr) / uL, r = length(d) / uL;
   float Sp = max(S, 0.0);
+  float sq = pow(Sp + 0.004, 0.6);
+  // where the dust's edge is (on the ion side): it leaves the head and drifts outward
+  float cd = 0.0013 - 0.065 * max(S - 0.04, 0.0);
+  float oc = 0.004 + 0.025 * Sp, ow = 0.018 + 0.075 * sq;
   // most of the window is empty sky: where neither tail nor coma can put light (allowing for the farthest any kink,
   // gust, lean or sway can carry the ion tail), skip the work
-  float sqe = pow(Sp + 0.004, 0.6), w2e = 0.02 + 0.078 * sqe, tde = T - (0.003 + 0.032 * Sp);
-  bool dustOff = S < -0.03 || tde > 3.0 * w2e || tde < -2.6 * w2e;
-  bool ionOff = S < 0.0 || Sp > 1.55 || abs(T - (ION_C0 + ION_C1 * Sp)) > 2.9 * (ION_W0 + ION_W1 * Sp) + 0.075;
+  bool dustOff = S < -0.03 || T > max(cd + 0.2, oc + 2.6 * ow) || T < min(cd - 0.055, oc - 2.6 * ow);
+  float ic = ION_C0 + ION_C1 * Sp, iw = ION_W0 + ION_W1 * Sp;
+  bool ionOff = S < 0.0 || Sp > 1.55 || abs(T - ic) > 3.2 * iw + 0.06;
   if (dustOff && ionOff && r > 0.13) {
-    gl_FragColor = vec4(SKY * uFade + (h12(gl_FragCoord.xy + 17.0) - 0.5) / 255.0, 1.0);
+    gl_FragColor = vec4(SKY + (h12(gl_FragCoord.xy + 17.0) - 0.5) / 255.0, 1.0);
     return;
   }
 
-  // dust: a smooth fan, sharper on the ion side, faint striations converging on the head
-  float Td = T - (0.003 + 0.032 * Sp);
-  float sq = pow(Sp + 0.004, 0.6);
-  float w1 = 0.016 + 0.06 * sq, w2 = 0.02 + 0.078 * sq;
-  float x1 = abs(Td / w1 * (Td < 0.0 ? 1.12 : 1.0)), x2 = Td / w2 * (Td < 0.0 ? 1.25 : 1.08);
-  float ud = Td / (0.026 + 0.085 * sq);
-  float st = texture2D(uPat, vec2(clamp(ud * 0.2 + 0.5, 0.0, 1.0), (pow(Sp + 0.01, 0.8) - uFlow * 0.22) / P_PERIOD + 0.5)).b;
-  float dl = 1.74 * exp(-Sp / 0.080) * exp(-x1 * x1 * x1) + 0.032 * exp(-Sp / 0.29) * exp(-x2 * x2);
+  // dust: round at the head; further out its edge on the ion side is sharp and brightest, and it fades away to the
+  // other side, with fine striations fanning out from the head (the shape fitted to the photograph's cross-sections)
+  float sk = smoothstep(0.06, 0.17, Sp);
+  float wl = mix(0.015 + 0.08 * Sp, 0.0032 + 0.004 * Sp, smoothstep(0.07, 0.16, Sp)), wr = min(0.017 + 0.12 * Sp, 0.034) + 0.04 * max(Sp - 0.25, 0.0);
+  float Td = T - cd;
+  float xd = Td < 0.0 ? -Td / wl : Td / wr;
+  float dl = (2.6 * exp(-Sp / 0.06) * smoothstep(-0.02, 0.05, S) + 0.38 * exp(-Sp / 0.2) + 0.03 * exp(-Sp / 0.5)) * exp(-pow(xd, mix(2.3, 1.25, sk)));
+  float xo = (T - oc) / ow;
+  dl += 0.022 * exp(-Sp / 0.29) * exp(-xo * xo);
+  float ud = Td / (0.012 + 0.07 * sq);
+  float st = texture2D(uPat, vec2(clamp(ud * 0.12 + 0.5, 0.0, 1.0), (pow(Sp + 0.01, 0.8) - uFlow * 0.22) / P_PERIOD + 0.5)).b;
   float sb = min(S, 0.0) / 0.008;
-  dl *= exp(-sb * sb) * mix(0.62 + 0.75 * st, 1.0, max(0.5 * exp(-Sp / 0.05), 1.0 - 1.0 / (uCam.z * uCam.z)));
-  vec3 dust = dl * mix(vec3(0.90, 1.0, 0.78), vec3(1.0, 0.96, 0.66), smoothstep(0.05, 0.6, Sp));
+  dl *= exp(-sb * sb) * mix(0.58 + 0.8 * st, 1.0, max(0.35 * exp(-Sp / 0.04), 1.0 - 1.0 / (uCam.z * uCam.z)));
+  vec3 dust = dl * mix(vec3(0.88, 1.0, 0.80), vec3(1.0, 0.95, 0.68), smoothstep(0.08, 0.6, Sp));
 
-  // ion tail: streamers laid along the tail, flowing out, kinked, braided, bent by gusts
-  float ic = ION_C0 + ION_C1 * Sp, iw = ION_W0 + ION_W1 * Sp;
-  float u0 = (T - ic) / iw;
-  float off = 0.0, tw = 0.0, wid = 1.0, dim = 1.0;
-  kink(uK1, S, u0, off, tw, wid, dim);
-  kink(uK2, S, u0, off, tw, wid, dim);
-  off += uSw.x * Sp * Sp * sin(uT * 0.11 + 0.5) + uSw.y * Sp * sin(uT * 0.07 - Sp * 4.0);
+  // ion tail: streamers laid along the tail, flowing out, kinked, twisted, bent by gusts
+  float dsp = 0.0, tws = 0.0, hot = 0.0, fan = 0.0, dim = 1.0, gone = 0.0;
+  kink(uK1, S, dsp, tws, hot, fan, dim, gone);
+  kink(uK2, S, dsp, tws, hot, fan, dim, gone);
+  float off = uSw.x * Sp * Sp * sin(uT * 0.11 + 0.5) + uSw.y * Sp * sin(uT * 0.07 - Sp * 4.0);
   off += uLean.y * gs(Sp - uLean.x, 0.35) * smoothstep(0.0, 0.15, Sp);
+  float u0 = (T - ic) / iw;
   vec2 gc = vec2((S - G_S0) / (G_S1 - G_S0) * (G_NS - 1.0) + 0.5, (u0 - G_U0) / (G_U1 - G_U0) * (G_NU - 1.0) + 0.5) / vec2(G_NS, G_NU);
   vec4 gq = texture2D(uGust, gc);
   off += ((gq.r * 65280.0 + gq.g * 255.0) / 65535.0 * 2.0 - 1.0) * G_MAX;
-  float iwk = iw * wid;
-  float ui = (T - ic - off - tw) / iwk;
+  float iwk = iw * (1.0 + fan);
+  float up = (T - ic - off) / iwk;                        // across the ion tail, as it is seen
+  float u1 = up - dsp * carry(up); u1 = up - dsp * carry(u1);   // undo the kinks' jog
+  float ph = 0.7 * min(tws, 1.0), cph = cos(ph), sph = sin(ph);
+  float ui = (u1 - depth(u1) * sph) / cph; ui = (u1 - depth(ui) * sph) / cph;   // and their twist
   float vF = pow(Sp + 0.015, 0.8);
-  vec4 A = texture2D(uPat, vec2(ui * 0.25 + 0.5, (vF - uFlow) / P_PERIOD));
-  vec4 B = texture2D(uPat, vec2(0.55 - ui * 0.2, (vF * 1.27 - uFlow * 0.78 + 0.41) / P_PERIOD));
-  float th = 0.62 * A.r + 0.38 * B.r, bun = 0.6 * A.g + 0.4 * B.g, kn = 0.6 * A.a + 0.4 * B.a;
-  float fz = (A.g - 0.45) * 0.6;
-  float env = smoothstep(-1.5, -0.65, ui + fz) * smoothstep(1.6, 0.35, ui - fz);
-  float body = 0.015 * pow(Sp + 0.1, -0.75) * smoothstep(0.0, 0.07, S) * (1.0 - smoothstep(1.2, 1.5, Sp));
-  float ionL = body * env * (0.3 + 1.3 * bun * bun) * (0.45 + 1.1 * th) * (0.35 + 1.3 * kn * kn);
-  // the brightest filament, along the ion tail's outer edge, from the head to past the middle
-  float de = (ui + 0.9) * iwk, se = 0.0024 + 0.003 * Sp;
-  float edge = 0.22 * exp(-Sp / 0.38) * smoothstep(0.012, 0.06, S) * (1.0 - 0.8 * smoothstep(0.46, 0.66, Sp)) * (1.0 - smoothstep(0.7, 1.1, Sp));
-  edge *= (0.8 * gs(de, se) + 0.35 * gs(de - 2.2 * se, se * 0.8)) * (0.65 + 0.5 * th) * (0.75 + 0.5 * kn);
-  vec3 ion = (ionL + edge) * dim * mix(vec3(0.72, 0.93, 1.0), vec3(0.52, 0.76, 1.0), smoothstep(0.1, 0.8, Sp));
+  vec4 PA = texture2D(uPat, vec2(ui * 0.25 + 0.5, (vF - uFlow) / P_PERIOD));
+  vec4 PB = texture2D(uPat, vec2(0.53 - ui * 0.22, (vF * 1.27 - uFlow * 0.78 + 0.41) / P_PERIOD));
+  float th = mix(0.65 * PA.r + 0.5 * PB.r, 0.65 * PA.g + 0.55 * PB.g, smoothstep(0.3, 0.85, Sp));
+  float md = 0.55 * PA.a + 0.45 * PB.a;
+  float fz = (md - 0.6) * 0.5;
+  float env = smoothstep(-1.4, -0.65, ui + fz) * smoothstep(1.5, 0.45, ui - fz);
+  float body = 0.014 * pow(Sp + 0.1, -0.75) * smoothstep(0.0, 0.08, S) * (1.0 - 0.35 * smoothstep(0.6, 1.0, Sp)) * (1.0 - smoothstep(1.2, 1.5, Sp));
+  float ionL = body * env * md * (0.12 + 2.2 * th) / cph * (1.0 - 0.45 * smoothstep(0.5, 0.9, Sp) * smoothstep(0.0, -1.2, ui));   // far out, the outer strands are faint
+  // two streamers stand out. A, the brightest: the dust's edge from the head, carried outward by each kink and bright
+  // through its twist. B, softer, further in, which the kinks leave where it is and which runs on to the top
+  float uA = 0.06 - 0.2 * Sp, uB = 0.12 + 0.6 * smoothstep(0.3, 0.75, Sp);
+  float uAt = uA * cph + depth(uA) * sph + dsp;
+  float uBt = uB * cph + depth(uB) * sph; uBt += dsp * carry(uBt);
+  float wA = (0.0021 + 0.0035 * smoothstep(0.4, 0.8, Sp)) * (1.0 + 1.8 * hot);
+  float lA = 0.00028 * smoothstep(0.05, 0.15, Sp) * (1.0 - 0.7 * gone) * (1.0 - 0.6 * smoothstep(0.75, 1.1, Sp)) * (1.0 + 0.8 * hot) / wA * gs((up - uAt) * iwk, wA) * (0.7 + 0.5 * md)
+            * mix(1.0, (0.6 + 0.6 * th) * (0.78 + 0.22 * sin(6.2832 * (S * 45.0 + (up - uAt) * iwk / 0.007) - uT * 0.2)), min(hot, 1.0));   // twisted like a rope through the kink
+  float wB = 0.0042 + 0.003 * Sp;
+  float lB = 0.0003 * smoothstep(0.35, 0.6, Sp) * (1.0 - smoothstep(0.95, 1.3, Sp)) / wB * gs((up - uBt) * iwk, wB) * (0.55 + 0.45 * th + 0.3 * md);
+  // near the head the ion tail glows just outside the dust's edge (fitted: it fades within a tenth of the tail)
+  float glow = 1.2 * exp(-Sp / 0.07) * smoothstep(0.03, 0.1, S) * gs(T - cd + 0.016, 0.009 + 0.04 * Sp) * (0.75 + 0.5 * th);
+  vec3 ion = (ionL + lA + lB + glow) * dim * mix(vec3(0.72, 0.93, 1.0), vec3(0.55, 0.78, 1.0), smoothstep(0.1, 0.8, Sp));
 
   // coma: green C2 glow, compact, round a small hard white core; its fine structure turns very slowly
   vec2 dr = d / max(length(d), 1e-4);
   float ca = cos(uT * 0.006), sa = sin(uT * 0.006);
   vec2 rd = vec2(ca * dr.x - sa * dr.y, sa * dr.x + ca * dr.y);
   float jet = 0.9 + 0.2 * vn(rd * 2.2 + vec2(r * 55.0 - uT * 0.01, 3.0));
-  float teal = (2.9 * gs(r, 0.0132) + 0.27 * exp(-r / 0.010)) * jet * (1.0 - 0.3 * smoothstep(0.0, 0.03, S));
+  float teal = (2.9 * gs(r, 0.0132) + 0.27 * exp(-r / 0.010)) * jet * (1.0 + 0.25 * smoothstep(0.0, -0.02, S)) * (1.0 - 0.55 * smoothstep(-0.004, 0.03, S));
   float core = 7.3 * gs(r, 0.0059);
   vec3 head = (teal * vec3(0.11, 1.0, 0.80) + core * vec3(1.0, 1.0, 0.97)) * uHead;
 
-  vec3 c = tone((dust + ion + head) * uExpo) * uFade;
+  vec3 c = tone((dust + ion + head) * uExpo);
   c += (h12(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
 }`);
@@ -256,15 +286,17 @@ uniform float uDpr, uZ, uZ0, uMaxPt, uB;
 varying vec3 vC;
 varying vec4 vP;
 varying vec2 vSeg;
+varying float vW;
 void main(){
   vec2 p = mod(aS.xy + uOff, uTile) + uRep - ${MARGIN.toFixed(1)};
   vec2 q = uF + (p - uF) * uZ, q0 = uF + (p - uF) * uZ0;
   vec2 seg = (q - q0) * uDpr;
   float f = aS.z * uB;
-  float sig = 0.45 * uDpr;
-  float spk = f > 0.45 ? (1.0 + 2.4 * sqrt(f)) * uDpr * (0.8 + 0.4 * aS.w) : 0.0;
-  float halo = f > 0.3 ? 3.2 * sig * (1.0 + sqrt(f)) : 0.0;
-  float R = max(max(3.3 * sig, spk * 1.4), halo * 2.5) + length(seg) * 0.5 + 0.75;
+  float hero = step(1.5, aS.w), warm = step(3.5, aS.w), rw = fract(aS.w);
+  float sig = 0.4 * uDpr * (1.0 + 0.22 * min(sqrt(f), mix(1.6, 2.8, hero)));   // the photograph's bright ones: saturated discs                 // the bright ones are bloated, as in a long exposure
+  float spk = f > 0.3 ? (1.0 + 1.8 * sqrt(min(f, 4.0))) * uDpr * (0.8 + 0.4 * rw) : 0.0;
+  float halo = f > 1.5 ? 2.2 * sig * (1.0 + min(sqrt(f), 1.5)) * (1.0 + 0.15 * warm) : 0.0;
+  float R = max(max(3.3 * sig, spk * 1.4), halo * 3.0) + length(seg) * 0.5 + 0.75;
   float size = min(2.0 * ceil(R), uMaxPt);
   vec2 c = (q - seg * 0.5 / uDpr);
   gl_Position = vec4(c / uView * 2.0 - 1.0, 0.0, 1.0);
@@ -272,15 +304,16 @@ void main(){
   gl_PointSize = size;
   vC = aC * f * uDpr * uDpr;
   vP = vec4(sig, spk, halo, size);
+  vW = 0.025 + 0.1 * warm;
   vSeg = seg;
 }`;
     var STARS = program(STAR_VS, `
 uniform sampler2D uBg;
 uniform vec2 uRes;
-uniform float uFade;
 varying vec3 vC;
 varying vec4 vP;
 varying vec2 vSeg;
+varying float vW;
 void main(){
   vec2 x = (gl_PointCoord - 0.5) * vP.w;
   float l2 = dot(vSeg, vSeg), len = sqrt(l2);
@@ -290,16 +323,16 @@ void main(){
   float spread = 1.0 / (1.0 + len / (2.5066 * s));
   float psf = exp(-0.5 * r2 / (s * s)) / (6.2832 * s * s) * spread;
   float hs = max(vP.z, 1e-3);
-  float halo = vP.z > 0.0 ? 0.03 * exp(-0.5 * r2 / (hs * hs)) / (6.2832 * hs * hs) : 0.0;
+  float halo = vP.z > 0.0 ? vW * exp(-0.5 * r2 / (hs * hs)) / (6.2832 * hs * hs) * smoothstep(0.5 * vP.w, 0.3 * vP.w, sqrt(r2)) : 0.0;   // to nothing inside its square
   float spikes = 0.0;
   if (vP.y > 0.0) {
     float k = 0.006 / s;
-    spikes = k * (exp(-0.5 * dd.y * dd.y / (0.45 * 0.45)) * exp(-abs(dd.x) / (0.32 * vP.y)) + exp(-0.5 * dd.x * dd.x / (0.45 * 0.45)) * exp(-abs(dd.y) / (0.32 * vP.y)));
+    spikes = k * (exp(-0.5 * dd.y * dd.y / (0.4 * 0.4)) * exp(-abs(dd.x) / (0.32 * vP.y)) + exp(-0.5 * dd.x * dd.x / (0.4 * 0.4)) * exp(-abs(dd.y) / (0.32 * vP.y)));
     spikes *= spread;
   }
   vec3 L = vC * (psf + halo + spikes);
   vec3 bd = texture2D(uBg, gl_FragCoord.xy / uRes).rgb;
-  vec3 o = tone(untone(bd / max(uFade, 1e-3)) + L) * uFade;
+  vec3 o = tone(untone(bd) + L);
   gl_FragColor = vec4(max(o - bd, 0.0), 1.0);
 }`, ['aS', 'aC']);
 
@@ -329,10 +362,10 @@ void main(){
     }
 
     // the threads: worked out once, then mipmapped (they are seen squeezed near the head and spread out far from it)
-    var PS = 1024, pat = texture(PS, PS, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, gl.REPEAT);
+    var PW = 256, PH = 2048, pat = texture(PW, PH, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, gl.REPEAT);
     var patFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, patFb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pat, 0);
-    draw(PATTERN, { fb: patFb, w: PS, h: PS }, function (u) { gl.uniform2f(u.uSize, PS, PS); });
+    draw(PATTERN, { fb: patFb, w: PW, h: PH }, function (u) { gl.uniform2f(u.uSize, PW, PH); });
     gl.bindTexture(gl.TEXTURE_2D, pat); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     var aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
@@ -355,6 +388,20 @@ void main(){
     var stars = makeStars();
     var starBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, starBuf); gl.bufferData(gl.ARRAY_BUFFER, stars.pos, gl.STATIC_DRAW);
     var colBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, colBuf); gl.bufferData(gl.ARRAY_BUFFER, stars.col, gl.STATIC_DRAW);
+    var heroBuf = gl.createBuffer(), heroCol = gl.createBuffer(), heroN = 0;
+    function placeHeroes() {                              // not where the words are (the veil's dark middle)
+      var pos = [], col = [], nx = -F.ay, ny = F.ax;
+      HEROES.forEach(function (h, i) {
+        var x = F.nx + (h[0] * F.ax + h[1] * nx) * F.L, y = F.ny + (h[0] * F.ay + h[1] * ny) * F.L;
+        var ex = (x - W / 2) / 430, ey = (y - (H / 2 - 22)) / 185;
+        if (ex * ex + ey * ey < 1 || x < -8 || y < -8 || x > W + 8 || y > H + 8) return;
+        pos.push(x + MARGIN, y + MARGIN, h[2] * HERO_SCALE, (h[3] ? 4 : 2) + hash1(i + 0.5));
+        if (h[3]) col.push(1, 0.78, 0.5); else col.push(1, 0.985, 0.955);
+      });
+      heroN = pos.length / 4;
+      gl.bindBuffer(gl.ARRAY_BUFFER, heroBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos.length ? pos : [0, 0, 0, 0]), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, heroCol); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col.length ? col : [0, 0, 0]), gl.STATIC_DRAW);
+    }
     var maxPt = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1] || 64;
 
     /* ---------- sizes ---------- */
@@ -375,16 +422,23 @@ void main(){
         tail = target(tw, th);
       }
       F = frame(W, H);
+      placeHeroes();
     }
 
     /* ---------- motion ---------- */
     var clock = 0, flow = 0;
-    var KP = 120, KS0 = 0.18, KS1 = 1.35, K0 = (0.6 - KS0) / (KS1 - KS0);     // kinks: one leaves the head every 60 s
-    function kink(ph, seed) {
-      var m = Math.floor(ph), a = ph - m, live = sstep(0, 0.3, a) * (1 - sstep(0.86, 1, a));
-      return [KS0 + (KS1 - KS0) * a, -(0.009 + 0.007 * hash1(m * 1.37 + seed)) * live,
-              (0.0024 + 0.0018 * hash1(m * 2.71 + seed + 5)) * sstep(0.04, 0.32, a) * (1 - sstep(0.84, 1, a)),
-              (0.22 + 0.36 * hash1(m * 3.33 + seed + 9)) * live];
+    /* Kinks: one forms in the ion tail every KP seconds a little way up from the head, grows, and is carried outward at
+       KV tail-lengths a second (slower than the streamers, which flow on through it) until it fades out past the top.
+       Two are alive at a time; as the page opens one is a little above the middle of the tail, in open sky above the
+       words (where the photograph has its, a little lower). */
+    var KP = 75, KV = 0.0055, KS0 = 0.42, KT0 = (0.68 - KS0) / KV;
+    function kinkAt(age, n) {
+      var S = KS0 + KV * age, live = sstep(KS0, 0.56, S) * (1 - 0.75 * sstep(0.66, 0.92, S)) * (1 - sstep(1.0, 1.25, S));
+      return [S, -(0.7 + 0.25 * hash1(n * 1.37 + 3)) * live, 0, 0];
+    }
+    function kinks(t) {
+      var b = (t + KT0) / KP, j = Math.floor(b), a = (b - j) * KP;
+      return [kinkAt(a, j), kinkAt(a + KP, j - 1)];
     }
 
     // where a point on the screen sits on the comet (the shader's own mapping, at rest)
@@ -473,7 +527,7 @@ void main(){
     /* ---------- one frame ---------- */
     var odd = false;
     function render(cam, soft) {
-      var k1 = kink(clock / KP + K0, 1), k2 = kink(clock / KP + K0 + 0.5, 2);
+      var kk = kinks(clock), k1 = kk[0], k2 = kk[1];
       if (soft !== false || fresh) draw(TAIL, tail, function (u, tex) {
         tex('uPat', pat); tex('uGust', gust);
         gl.uniform2f(u.uRes, tail.w, tail.h); gl.uniform1f(u.uQ, tail.w / W);
@@ -483,7 +537,7 @@ void main(){
         gl.uniform1f(u.uT, clock); gl.uniform1f(u.uFlow, flow);
         gl.uniform4f(u.uK1, k1[0], k1[1], k1[2], k1[3]); gl.uniform4f(u.uK2, k2[0], k2[1], k2[2], k2[3]);
         gl.uniform2f(u.uSw, 0.0028, 0.0016); gl.uniform2f(u.uLean, lean[0], lean[1] * hover);
-        gl.uniform1f(u.uHead, 1 + 0.22 * hover); gl.uniform1f(u.uExpo, cam.e); gl.uniform1f(u.uFade, cam.f);
+        gl.uniform1f(u.uHead, 1 + 0.22 * hover); gl.uniform1f(u.uExpo, cam.e * cam.f);
       });
       fresh = false;
       draw(FINAL, null, function (u, tex) { tex('uTail', tail.tex); gl.uniform2f(u.uRes, cv.width, cv.height); });
@@ -491,7 +545,7 @@ void main(){
       gl.useProgram(STARS.p);
       var su = STARS.u;
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tail.tex); gl.uniform1i(su.uBg, 0);
-      gl.uniform2f(su.uRes, cv.width, cv.height); gl.uniform1f(su.uFade, cam.f);
+      gl.uniform2f(su.uRes, cv.width, cv.height);
       gl.uniform2f(su.uTile, TILE, TILE); gl.uniform2f(su.uView, W, H); gl.uniform1f(su.uDpr, dpr); gl.uniform1f(su.uMaxPt, maxPt);
       gl.uniform2f(su.uOff, par.sx, par.sy); gl.uniform2f(su.uF, cam.fx, cam.fy); gl.uniform1f(su.uZ, cam.sz); gl.uniform1f(su.uZ0, cam.sz0); gl.uniform1f(su.uB, cam.sb);
       gl.bindBuffer(gl.ARRAY_BUFFER, starBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
@@ -499,6 +553,12 @@ void main(){
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       var nx = Math.ceil((W + 2 * MARGIN) / TILE), ny = Math.ceil((H + 2 * MARGIN) / TILE);
       for (var ix = 0; ix < nx; ix++) for (var iy = 0; iy < ny; iy++) { gl.uniform2f(su.uRep, ix * TILE, iy * TILE); gl.drawArrays(gl.POINTS, 0, stars.n); }
+      if (heroN) {                                        // the photograph's own bright stars: with the parallax, not the drift
+        gl.uniform2f(su.uTile, 1e6, 1e6); gl.uniform2f(su.uRep, 0, 0); gl.uniform2f(su.uOff, -3.5 * par.x, -2.2 * par.y);
+        gl.bindBuffer(gl.ARRAY_BUFFER, heroBuf); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, heroCol); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.POINTS, 0, heroN);
+      }
       gl.disable(gl.BLEND); gl.disableVertexAttribArray(1);
     }
     var REST = { x: 0, y: 0, z: 1, e: 1, f: 1, fx: 0, fy: 0, sz: 1, sz0: 1, sb: 1 };
@@ -511,11 +571,12 @@ void main(){
       var m = sstep(0, 0.82, k);
       var vx = W / 2 - F.nx - par.hx, vy = H / 2 - F.ny - par.hy, s = vx * F.ax + vy * F.ay, t = -vx * F.ay + vy * F.ax;
       var cs = s * (1 - m), ct = t * (1 - m * m);
-      var cx = F.nx + par.hx + F.ax * cs - F.ay * ct, cy = F.ny + par.hy + F.ay * cs + F.ax * ct;
-      var nxs = W / 2 + (F.nx + par.hx - cx) * z, nys = H / 2 + (F.ny + par.hy - cy) * z;
+      var past = 0.014 * F.L * sstep(0.35, 0.95, k);              // the aim: just sunward of the nucleus, in the coma
+      var cx = F.nx + par.hx + F.ax * (cs - past) - F.ay * ct, cy = F.ny + par.hy + F.ay * (cs - past) + F.ax * ct;
+      var nxs = W / 2 + (F.nx + par.hx - cx) * z, nys = H / 2 + (F.ny + par.hy - cy) * z, fw = sstep(0.45, 0.85, k);
       var zs = 1 + 0.22 * (z - 1) / 25, zs0 = 1 + 0.22 * (Math.exp(Math.log(26) * Math.pow(Math.max(0, k - 0.07), 2.3)) - 1) / 25;
       return { x: cx, y: cy, z: z, e: 1 + 0.25 * sstep(0.2, 0.6, k) - 1.2 * sstep(0.6, 0.95, k), f: 1 - sstep(0.64, 0.97, k),
-               fx: nxs, fy: nys, sz: zs, sz0: zs0, sb: 1 - sstep(0.55, 0.92, k) };
+               fx: nxs + (W / 2 - nxs) * fw, fy: nys + (H / 2 - nys) * fw, sz: zs, sz0: zs0, sb: 1 - sstep(0.55, 0.92, k) };
     }
 
     var last = 0, slow = 0, seen = 0;
@@ -619,7 +680,7 @@ void main(){
       for (var j = 0; j < S.n; j++) {
         var x = S.pos[j * 4] - MARGIN, y = S.pos[j * 4 + 1] - MARGIN, fl = S.pos[j * 4 + 2];
         if (x < -4 || y < -4 || x > W + 4 || y > H + 4) continue;
-        var a = Math.min(1, Math.pow(fl * 1.6, 0.45)), rr = 0.45 + Math.min(1.6, Math.sqrt(fl) * 0.7);
+        var a = Math.min(1, Math.pow(fl * 2.2, 0.5)), rr = 0.4 + Math.min(1.1, Math.sqrt(fl) * 0.45);
         g.fillStyle = 'rgba(' + Math.round(255 * S.col[j * 3]) + ',' + Math.round(255 * S.col[j * 3 + 1]) + ',' + Math.round(255 * S.col[j * 3 + 2]) + ',' + a.toFixed(3) + ')';
         g.beginPath(); g.arc(x, y, rr, 0, 6.2832); g.fill();
       }

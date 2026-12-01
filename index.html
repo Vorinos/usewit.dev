@@ -66,6 +66,7 @@ a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 /* "Open in browser" flies into the sky (assets/bg-comet.js): the page's own things step back out of the way */
 .warping main,.warping .foot,.warping .home,.warping .behind{opacity:0;pointer-events:none;transition:opacity .45s cubic-bezier(.4,0,.7,1)}
 .warping main{transform:scale(1.04);transition:opacity .45s cubic-bezier(.4,0,.7,1),transform 1.2s cubic-bezier(.6,0,.9,.5)}
+.warping .veil{opacity:0;transition:opacity .4s cubic-bezier(.4,0,.7,1)}   /* the veil darkens behind the words; in flight there are none, and it would dim the coma */
 @media (prefers-reduced-motion:reduce){#art,.rise{animation:none}}
 </style>
 </head>
