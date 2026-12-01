@@ -219,7 +219,8 @@ void main(){
   float dsp = 0.0, tws = 0.0, hot = 0.0, fan = 0.0, dim = 1.0, gone = 0.0;
   kink(uK1, S, dsp, tws, hot, fan, dim, gone);
   kink(uK2, S, dsp, tws, hot, fan, dim, gone);
-  float off = uSw.x * Sp * Sp * sin(uT * 0.11 + 0.5) + uSw.y * Sp * sin(uT * 0.07 - Sp * 4.0);
+  float off = uSw.x * Sp * Sp * sin(uT * 0.21 + 0.5) + uSw.y * Sp * sin(uT * 0.15 - Sp * 4.0);
+  off += 0.0036 * pow(Sp, 1.3) * sin(6.2832 * (pow(Sp + 0.015, 0.8) * 3.2 - uT * 0.075));   // a wave running up the tail
   off += uLean.y * gs(Sp - uLean.x, 0.35) * smoothstep(0.0, 0.15, Sp);
   float u0 = (T - ic) / iw;
   vec2 gc = vec2((S - G_S0) / (G_S1 - G_S0) * (G_NS - 1.0) + 0.5, (u0 - G_U0) / (G_U1 - G_U0) * (G_NU - 1.0) + 0.5) / vec2(G_NS, G_NU);
@@ -251,7 +252,8 @@ void main(){
   float lB = 0.0003 * smoothstep(0.35, 0.6, Sp) * (1.0 - smoothstep(0.95, 1.3, Sp)) / wB * gs((up - uBt) * iwk, wB) * (0.55 + 0.45 * th + 0.3 * md);
   // near the head the ion tail glows just outside the dust's edge (fitted: it fades within a tenth of the tail)
   float glow = 1.2 * exp(-Sp / 0.07) * smoothstep(0.03, 0.1, S) * gs(T - cd + 0.016, 0.009 + 0.04 * Sp) * (0.75 + 0.5 * th);
-  vec3 ion = (ionL + lA + lB + glow) * dim * mix(vec3(0.72, 0.93, 1.0), vec3(0.55, 0.78, 1.0), smoothstep(0.1, 0.8, Sp));
+  float clump = 0.7 + 0.5 * sin(6.2832 * (vF * 6.5 - uT * 0.13 + 0.35 * ui + 0.8 * PB.b)) * smoothstep(0.08, 0.3, Sp);
+  vec3 ion = (ionL * clump + lA * (0.85 + 0.25 * clump) + lB * clump + glow) * dim * mix(vec3(0.72, 0.93, 1.0), vec3(0.55, 0.78, 1.0), smoothstep(0.1, 0.8, Sp));
 
   // coma: green C2 glow, compact, round a small hard white core; its fine structure turns very slowly
   vec2 dr = d / max(length(d), 1e-4);
@@ -431,7 +433,7 @@ void main(){
        KV tail-lengths a second (slower than the streamers, which flow on through it) until it fades out past the top.
        Two are alive at a time; as the page opens one is a little above the middle of the tail, in open sky above the
        words (where the photograph has its, a little lower). */
-    var KP = 75, KV = 0.0055, KS0 = 0.42, KT0 = (0.68 - KS0) / KV;
+    var KP = 24, KV = 0.021, KS0 = 0.42, KT0 = (0.68 - KS0) / KV;
     function kinkAt(age, n) {
       var S = KS0 + KV * age, live = sstep(KS0, 0.56, S) * (1 - 0.75 * sstep(0.66, 0.92, S)) * (1 - sstep(1.0, 1.25, S));
       return [S, -(0.7 + 0.25 * hash1(n * 1.37 + 3)) * live, 0, 0];
@@ -536,7 +538,7 @@ void main(){
         gl.uniform2f(u.uOH, par.hx, par.hy); gl.uniform2f(u.uOT, par.tx_, par.ty_);
         gl.uniform1f(u.uT, clock); gl.uniform1f(u.uFlow, flow);
         gl.uniform4f(u.uK1, k1[0], k1[1], k1[2], k1[3]); gl.uniform4f(u.uK2, k2[0], k2[1], k2[2], k2[3]);
-        gl.uniform2f(u.uSw, 0.0028, 0.0016); gl.uniform2f(u.uLean, lean[0], lean[1] * hover);
+        gl.uniform2f(u.uSw, 0.0055, 0.0032); gl.uniform2f(u.uLean, lean[0], lean[1] * hover);
         gl.uniform1f(u.uHead, 1 + 0.22 * hover); gl.uniform1f(u.uExpo, cam.e * cam.f);
       });
       fresh = false;
@@ -579,7 +581,7 @@ void main(){
                fx: nxs + (W / 2 - nxs) * fw, fy: nys + (H / 2 - nys) * fw, sz: zs, sz0: zs0, sb: 1 - sstep(0.55, 0.92, k) };
     }
 
-    var last = 0, slow = 0, seen = 0;
+    var last = 0, slow = 0, seen = 0, MS = reduce ? 0.5 : 1;
     function tick(now) {
       raf = 0;
       if (dead) return;
@@ -596,14 +598,14 @@ void main(){
       }
       if (document.hidden || !visible) { last = 0; return; }
       if (++seen > 30 && level < LEVELS.length - 1) { slow = slow * 0.95 + (rawDt > 24 ? 1 : 0) * 0.05; if (slow > 0.5) { level++; slow = 0; seen = 0; layout(); leanFor(); } }
-      clock += dt;
+      clock += dt * MS;
       hover += (hoverT - hover) * (1 - Math.exp(-dt / 0.35));
-      flow += dt * 0.0085 * (1 + 0.7 * hover);
+      flow += dt * 0.03 * (1 + 0.5 * hover) * MS;
       // parallax: the stars far, the tail nearer, the head nearest
       var e = 1 - Math.exp(-dt / 0.9);
       par.x += (par.tx - par.x) * e; par.y += (par.ty - par.y) * e;
       par.hx = -14 * par.x; par.hy = -9 * par.y; par.tx_ = -7 * par.x; par.ty_ = -4.5 * par.y;
-      par.sx = -3.5 * par.x + clock * 0.55 * F.ax; par.sy = -2.2 * par.y + clock * 0.55 * F.ay;
+      par.sx = -3.5 * par.x + clock * 1.4 * F.ax; par.sy = -2.2 * par.y + clock * 1.4 * F.ay;
       // the pointer's gust
       if (ptr.on) {
         if (ptr.px !== null && (ptr.px !== ptr.x || ptr.py !== ptr.y)) push(ptr.px, ptr.py, ptr.x, ptr.y, Math.max(dt, 1 / 120));
@@ -622,7 +624,6 @@ void main(){
     layout(); leanFor();
     if (window.ResizeObserver) { ro = new ResizeObserver(function () { layout(); leanFor(); if (reduce) render(rest()); }); ro.observe(cv); }
     else on(window, 'resize', function () { layout(); leanFor(); if (reduce) render(rest()); });
-    if (reduce) { render(rest()); return stop; }
     if (window.IntersectionObserver) { io = new IntersectionObserver(function (e) { visible = e[e.length - 1].isIntersecting; schedule(); }); io.observe(cv); }
     on(document, 'visibilitychange', schedule);
     on(window, 'pageshow', function (e) {                // back from the app (back/forward cache): as it was
@@ -633,7 +634,7 @@ void main(){
       on(btn, 'pointerenter', function () { leanFor(); hoverT = 1; }); on(btn, 'pointerleave', hov(0)); on(btn, 'focus', hov(1)); on(btn, 'blur', hov(0));
       on(btn, 'click', function (e) {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        if (dead || gl.isContextLost()) return;                       // no sky to fly through: just go
+        if (reduce || dead || gl.isContextLost()) return;             // reduced motion, or no sky to fly through: just go
         e.preventDefault();
         if (warp) return;
         warp = { t0: performance.now(), href: btn.href, gone: false };
