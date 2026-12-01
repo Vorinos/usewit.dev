@@ -17,7 +17,7 @@
 <meta property="og:image" content="https://usewit.dev/assets/og-film.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Wit mark and &quot;A second brain for your notes and AI chats&quot; over a swirling soap film">
+<meta property="og:image:alt" content="The Wit mark and &quot;A second brain for your notes and AI chats&quot;">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -63,6 +63,9 @@ a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .rise{animation:rise 1s cubic-bezier(.2,.7,.2,1) both}.d1{animation-delay:.12s}.d2{animation-delay:.24s}.d3{animation-delay:.36s}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* "Open in browser" flies into the sky (assets/bg-comet.js): the page's own things step back out of the way */
+.warping main,.warping .foot,.warping .home,.warping .behind{opacity:0;pointer-events:none;transition:opacity .45s cubic-bezier(.4,0,.7,1)}
+.warping main{transform:scale(1.04);transition:opacity .45s cubic-bezier(.4,0,.7,1),transform 1.2s cubic-bezier(.6,0,.9,.5)}
 @media (prefers-reduced-motion:reduce){#art,.rise{animation:none}}
 </style>
 </head>
@@ -89,7 +92,7 @@ a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <svg width="14" height="14" viewBox="0 0 24 24" fill="#F5B83D" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
 Star on GitHub
 </a><canvas class="hi" aria-hidden="true"></canvas><canvas class="hi" aria-hidden="true"></canvas></span>
-<span class="glow" data-glow="pill" data-strength="0.62" data-offset="0.71"><canvas class="lo" aria-hidden="true"></canvas><canvas class="lo" aria-hidden="true"></canvas><a class="btn" href="/app/">
+<span class="glow" data-glow="pill" data-strength="0.62" data-offset="0.71"><canvas class="lo" aria-hidden="true"></canvas><canvas class="lo" aria-hidden="true"></canvas><a class="btn" href="/app/" data-warp>
 Open in browser
 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
 </a><canvas class="hi" aria-hidden="true"></canvas><canvas class="hi" aria-hidden="true"></canvas></span>
@@ -139,7 +142,7 @@ Open in browser
   });
 })();
 </script>
-<script src="/assets/bg-film.js"></script>
+<script src="/assets/bg-comet.js"></script>
 
 <script>
 /* The glow round the buttons. The light map is a film of the light: one column per point round the ring
