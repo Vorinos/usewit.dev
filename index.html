@@ -29,10 +29,11 @@ body{color:#fff;font-family:'Geist',ui-sans-serif,system-ui,-apple-system,'Segoe
 a{color:#fff}
 .page{position:relative;min-height:100vh;min-height:100svh;overflow:hidden;display:flex;flex-direction:column}
 .layer{position:absolute;inset:0;pointer-events:none}
-.spot{background:radial-gradient(ellipse 520px 280px at 50% -60px,rgba(255,255,255,.06) 0%,rgba(255,255,255,0) 100%)}
-#art{width:100%;height:100%;display:block;animation:fade 2s ease both}
-.veil{background:radial-gradient(ellipse 400px 165px at 50% calc(50% - 22px),rgba(4,4,5,.62) 0%,rgba(4,4,5,0) 100%),linear-gradient(180deg,rgba(4,4,5,0) 78%,rgba(4,4,5,.7) 100%)}
-.grain{background-image:url(/assets/grain.png);background-size:200px 200px;opacity:.035}
+/* the sky: the galaxy of Behind Wit, drawn per pixel behind everything (assets/bg-sky.js). Without WebGL, the page's plain dark */
+#sky{width:100%;height:100%;display:block}
+.nogl #sky{display:none}
+/* the sky is kept dark where the page is read over it: behind the words (they sit in the eye; this is for a narrow window, where they are wider than it), under the links at the top, and under the foot */
+.veil{background:radial-gradient(ellipse 400px 165px at 50% calc(50% - 22px),rgba(4,4,5,.62) 0%,rgba(4,4,5,0) 100%),linear-gradient(180deg,rgba(4,4,5,.62) 0%,rgba(4,4,5,0) 15%,rgba(4,4,5,0) 68%,rgba(4,4,5,.88) 100%)}
 .home{position:absolute;z-index:2;top:22px;left:50%;transform:translateX(-50%);display:flex;color:#fff}
 .behind{position:absolute;z-index:2;top:22px;right:28px;height:30px;display:flex;align-items:center;font-size:13px;color:rgba(255,255,255,.8);text-decoration:none;transition:color .15s ease}
 .behind:hover{color:#fff}
@@ -60,22 +61,12 @@ h1{margin:0;font-size:28px;line-height:1.25;font-weight:500;letter-spacing:-.025
 .plats a{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:rgba(255,255,255,.8);text-decoration:none;transition:color .15s ease}
 .plats a:hover{color:#fff}
 a:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.rise{animation:rise 1s cubic-bezier(.2,.7,.2,1) both}.d1{animation-delay:.12s}.d2{animation-delay:.24s}.d3{animation-delay:.36s}
-@keyframes fade{from{opacity:0}to{opacity:1}}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-/* "Open in browser" flies into the sky (assets/bg-comet.js): the page's own things step back out of the way */
-.warping main,.warping .foot,.warping .home,.warping .behind{opacity:0;pointer-events:none;transition:opacity .45s cubic-bezier(.4,0,.7,1)}
-.warping main{transform:scale(1.04);transition:opacity .45s cubic-bezier(.4,0,.7,1),transform 1.2s cubic-bezier(.6,0,.9,.5)}
-.warping .veil{opacity:0;transition:opacity .4s cubic-bezier(.4,0,.7,1)}   /* the veil darkens behind the words; in flight there are none, and it would dim the coma */
-@media (prefers-reduced-motion:reduce){#art,.rise{animation:none}}
 </style>
 </head>
 <body>
 <div class="page">
-<div class="layer spot" aria-hidden="true"></div>
-<div class="layer" aria-hidden="true"><canvas id="art"></canvas></div>
+<div class="layer" aria-hidden="true"><canvas id="sky"></canvas></div>
 <div class="layer veil" aria-hidden="true"></div>
-<div class="layer grain" aria-hidden="true"></div>
 
 <a href="/" class="home" aria-label="Wit">
 <img src="/assets/mark-film.png" alt="" width="30" height="30">
@@ -83,8 +74,8 @@ a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <a href="/behind/" class="behind">Behind Wit</a>
 
 <main>
-<h1 class="rise">A second brain for your notes and AI chats</h1>
-<div class="btns rise d1" style="gap:14px">
+<h1>A second brain for your notes and AI chats</h1>
+<div class="btns" style="gap:14px">
 <span class="glow" data-glow="pill" data-strength="1" data-offset="0"><canvas class="lo" aria-hidden="true"></canvas><canvas class="lo" aria-hidden="true"></canvas><a class="btn primary" id="dl" href="https://github.com/Vorinos/Wit/releases/latest/download/Wit-arm64.dmg" data-os="mac">
 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m6.5 10 5.5 5.5 5.5-5.5"/><path d="M5 20h14"/></svg>
 <span id="dlLabel">Download for Mac</span>
@@ -93,13 +84,13 @@ a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <svg width="14" height="14" viewBox="0 0 24 24" fill="#F5B83D" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
 Star on GitHub
 </a><canvas class="hi" aria-hidden="true"></canvas><canvas class="hi" aria-hidden="true"></canvas></span>
-<span class="glow" data-glow="pill" data-strength="0.62" data-offset="0.71"><canvas class="lo" aria-hidden="true"></canvas><canvas class="lo" aria-hidden="true"></canvas><a class="btn" href="/app/" data-warp>
+<span class="glow" data-glow="pill" data-strength="0.62" data-offset="0.71"><canvas class="lo" aria-hidden="true"></canvas><canvas class="lo" aria-hidden="true"></canvas><a class="btn" href="/app/">
 Open in browser
 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
 </a><canvas class="hi" aria-hidden="true"></canvas><canvas class="hi" aria-hidden="true"></canvas></span>
 </div>
-<p class="note rise d2" id="note" aria-live="polite">Rather not download anything? Open it in your browser. Your notes stay on your device, and it installs as an app from the address bar.</p>
-<ul class="apps rise d3" aria-label="Works with">
+<p class="note" id="note" aria-live="polite">Rather not download anything? Open it in your browser. Your notes stay on your device, and it installs as an app from the address bar.</p>
+<ul class="apps" aria-label="Works with">
 <li title="Claude Desktop and Claude Code"><img src="/assets/glyph-claude.png" alt="Claude" width="18" height="18"></li>
 <li title="Codex"><img src="/assets/glyph-codex.png" alt="Codex" width="18" height="18"></li>
 <li title="ChatGPT exports"><img src="/assets/glyph-chatgpt.png" alt="ChatGPT" width="18" height="18"></li>
@@ -143,7 +134,7 @@ Open in browser
   });
 })();
 </script>
-<script src="/assets/bg-comet.js"></script>
+<script src="/assets/bg-sky.js" defer></script>
 
 <script>
 /* The glow round the buttons. The light map is a film of the light: one column per point round the ring
