@@ -6197,34 +6197,130 @@ function tickStars(dt, t) {
 
 /* ---------- pages that take the place of the sheet ---------- */
 const PAGE_N = { notes: 120, living: 200 };
+
+/* ---------- the pages (0.45): in the pop-ups' hand ---------- */
+const PG = { space: null };
+const MONTHS_L = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pgMonthKey = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
+const pgGlass = (cls, ...kids) => h('div', { class: 'pg-glass' + (cls ? ' ' + cls : '') }, ...kids);
+function pgHead(pg, title, lede) { pg.append(h('header', { class: 'pg-head' }, h('div', null, h('h3', { class: 'pg-title', text: title }), lede ? h('p', { class: 'pg-lede', text: lede }) : null))); }
+// a reading that follows the pointer over anything that carries one (data-tip: its name, then its value, parted by a bar)
+function pgTip() {
+  let tip = document.getElementById('pgTip'); if (tip) return tip;
+  tip = h('div', { id: 'pgTip', role: 'tooltip' }); document.body.append(tip);
+  const page = document.getElementById('page');
+  page.addEventListener('pointermove', ev => { const t = ev.target && ev.target.closest && ev.target.closest('[data-tip]'); if (!t) { tip.classList.remove('on'); return; } const [a, b] = t.dataset.tip.split('|'); if (tip.dataset.k !== t.dataset.tip) { tip.dataset.k = t.dataset.tip; tip.textContent = ''; tip.append(h('b', { text: a }), b ? h('span', { text: b }) : ''); } const w = tip.offsetWidth, x = Math.min(window.innerWidth - w - 12, ev.clientX + 16); tip.style.transform = 'translate(' + x + 'px,' + (ev.clientY - tip.offsetHeight - 14) + 'px)'; tip.classList.add('on'); }, { passive: true });
+  page.addEventListener('pointerleave', () => tip.classList.remove('on'));
+  return tip;
+}
+// the light round a sheet's edge, where the pointer is (as the pop-ups and the welcome cards have it)
+document.addEventListener('pointermove', ev => { const g = ev.target && ev.target.closest && ev.target.closest('#page .pg-glass, #page .ilist, #page .answer, #page .card.confirm, #page .how'); if (!g) return; const r = g.getBoundingClientRect(); g.style.setProperty('--mx', (ev.clientX - r.left).toFixed(0) + 'px'); g.style.setProperty('--my', (ev.clientY - r.top).toFixed(0) + 'px'); }, { passive: true });
+const pgOpen = e => { setPage('brain'); if (!st.open) openBrain(true); select(e, true); };
+
+function pgNotes(pg) {
+  const sp = Store.field('space'), gc = Store.fieldColours('space', theme(), cur.palette), E = S.rec.entries, query = st.filter.query, q = query.toLowerCase();
+  const all = Array.from(S.byDate).reverse().filter(e => !S.layer[e] && (!q || S.search[e].indexOf(q) >= 0));
+  const per = new Map(); for (const e of all) per.set(sp.of[e], (per.get(sp.of[e]) || 0) + 1);
+  if (PG.space != null && !per.has(PG.space)) PG.space = null;
+  const lede = h('p', { class: 'pg-lede' });
+  pg.append(h('header', { class: 'pg-head' }, h('div', null, h('h3', { class: 'pg-title', text: 'Notes' }), lede)));
+  const chips = h('div', { class: 'pg-chips', role: 'group', 'aria-label': 'Spaces' }), sheet = pgGlass('pg-list'), more = h('button', { type: 'button', class: 'pg-pill pg-more' });
+  const chipEls = [], chip = (label, n, s) => { const b = h('button', { type: 'button', class: 'pg-chip', 'aria-pressed': String(PG.space === s) }, s != null ? h('i') : null, h('span', { text: label }), h('em', { text: fmtN(n) })); if (s != null) b.style.setProperty('--c', cssCol(gc[s])); b.addEventListener('click', () => { PG.space = s; fill(); }); chipEls.push([b, s]); return b; };
+  if (per.size > 1) { chips.append(chip('All', all.length, null)); [...per.keys()].sort((a, b) => per.get(b) - per.get(a)).forEach(s => chips.append(chip(sp.vals[s] ? sp.vals[s].label : 'Other', per.get(s), s))); pg.append(chips); }
+  pg.append(sheet);
+  let ids = [], shown = 0, lastM = -1, perM = new Map();
+  const row = e => { const b = h('button', { type: 'button', class: 'pg-row', onclick: () => pgOpen(e) }, h('i'), h('b', { text: E[e].t || 'Untitled' }), h('small', { text: S.path[e].replace(/\//g, ' / ') }), h('span', { text: new Date(E[e].d).getDate() + ' ' + MONTHS[new Date(E[e].d).getMonth()] })); b.style.setProperty('--c', cssCol(gc[sp.of[e]])); return b; };
+  const grow = () => { const to = Math.min(ids.length, shown + 150); for (; shown < to; shown++) { const e = ids[shown], m = pgMonthKey(E[e].d); if (m !== lastM) { lastM = m; const n = perM.get(m); sheet.append(h('div', { class: 'pg-month' }, h('b', { text: MONTHS_L[m % 12] + ' ' + Math.floor(m / 12) }), h('span', { text: fmtN(n) + (n === 1 ? ' note' : ' notes') }))); } sheet.append(row(e)); }
+    const left = ids.length - shown; more.textContent = 'Show ' + fmtN(Math.min(150, left)) + ' more'; more.hidden = left <= 0; };
+  const fill = () => {
+    ids = PG.space == null ? all : all.filter(e => sp.of[e] === PG.space); shown = 0; lastM = -1; perM = new Map(); for (const e of ids) { const m = pgMonthKey(E[e].d); perM.set(m, (perM.get(m) || 0) + 1); }
+    for (const [b, s] of chipEls) b.setAttribute('aria-pressed', String(s === PG.space));
+    const where = PG.space != null && sp.vals[PG.space] ? ' in ' + sp.vals[PG.space].label : '';
+    lede.textContent = fmtN(ids.length) + (ids.length === 1 ? ' note' : ' notes') + where + (q ? ' matching “' + query + '”' : '') + ', newest first. Choose one to see where it sits in the atlas.';
+    sheet.textContent = ''; if (!ids.length) { sheet.append(h('p', { class: 'pg-none', text: q ? 'No notes match “' + query + '”.' : 'No notes yet. Add notes, or write one under Write.' })); more.hidden = true; return; } grow(); };
+  more.addEventListener('click', grow); pg.append(more); fill();
+}
+
+function pgLiving(pg) {
+  const E = S.rec.entries, sp = Store.field('space'), gc = Store.fieldColours('space', theme(), cur.palette);
+  const ids = E.map((e, i) => i).filter(i => E[i].k === 6).sort((a, b) => S.adj[b].length - S.adj[a].length);
+  pgHead(pg, 'Living files', 'Overviews Wit keeps current. Each draws on the notes filed under it, and every line it draws in the atlas is one of those notes. The strip on each shows when they were written.');
+  if (!ids.length) { pg.append(pgGlass('pg-list', h('p', { class: 'pg-none', text: 'No overviews yet. They appear once a folder holds enough notes to summarise.' }))); return; }
+  const grid = h('div', { class: 'pg-cards' }), t0 = S.t0, t1 = Math.max(S.t1, S.t0 + 1), NB = 40, y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear();
+  ids.forEach(e => {
+    const src = S.adj[e], bins = new Array(NB).fill(0); for (const j of src) bins[Math.min(NB - 1, Math.max(0, Math.floor((E[j].d - t0) / (t1 - t0) * NB)))]++;
+    const mx = Math.max(1, ...bins), s = sp.of[e], strip = h('div', { class: 'pg-strip', 'aria-hidden': 'true' });
+    bins.forEach(v => { const i = h('i'); i.style.height = (v ? Math.max(6, v / mx * 100) : 0) + '%'; strip.append(i); });
+    const card = h('button', { type: 'button', class: 'pg-glass pg-card', onclick: () => pgOpen(e), 'aria-label': (E[e].t || 'Untitled') + ', draws on ' + fmtN(src.length) + ' entries' },
+      h('div', { class: 'pg-cm' }, h('i'), h('span', { text: sp.vals[s] ? sp.vals[s].label : '' }), h('time', { text: fmtDate(E[e].d) })),
+      h('b', { text: E[e].t || 'Untitled' }), h('p', { text: 'Draws on ' + fmtN(src.length) + ' entries, in ' + S.path[e].replace(/\//g, ' / ') + '.' }),
+      strip, h('div', { class: 'pg-sx', 'aria-hidden': 'true' }, h('span', { text: String(y0) }), h('span', { text: String(y1) })));
+    card.style.setProperty('--c', cssCol(gc[s])); grid.append(card); });
+  pg.append(grid);
+}
+
+function pgWrite(pg) {
+  pgHead(pg, 'Write', 'A note written here is filed like any other: Wit dates it, names it, tags it and puts it in the folder where it reads most at home.');
+  const ti = h('input', { type: 'text', class: 'pg-wt', placeholder: 'Title', 'aria-label': 'Note title' }), tx = h('textarea', { class: 'pg-wx', placeholder: 'Start writing.', 'aria-label': 'Note text' });
+  const words = h('span', { text: '0 words' }), mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const file = () => { $('#noteTitle').value = ti.value; $('#noteText').value = tx.value; if (!tx.value.trim() && !ti.value.trim()) { toast('Write something first.'); tx.focus(); return; } setPage('brain'); addTypedNote(); };
+  const fit = () => { tx.style.height = 'auto'; tx.style.height = Math.max(320, tx.scrollHeight) + 'px'; };
+  tx.addEventListener('input', () => { const n = (tx.value.match(/\S+/g) || []).length; words.textContent = fmtN(n) + (n === 1 ? ' word' : ' words'); fit(); });
+  for (const el of [ti, tx]) el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); file(); } });
+  ti.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); tx.focus(); } });
+  pg.append(pgGlass('pg-write', ti, h('div', { class: 'pg-rule' }), tx,
+    h('div', { class: 'pg-wf' }, h('span', { text: 'Today, ' + fmtDate(Date.now()) }), words, h('span', { class: 'pg-fill' }), h('span', null, h('kbd', { text: mac ? '⌘' : 'Ctrl' }), h('kbd', { text: '↩' })), h('button', { type: 'button', class: 'pg-pill solid', text: 'File this note', onclick: file }))));
+}
+
+function pgNumbers(pg) {
+  const E = S.rec.entries;
+  pgHead(pg, 'Numbers', S.rec.sample ? 'The sample record, counted. It is invented.' : 'Your record, counted.');
+  const fig = (v, l) => h('div', { class: 'pg-fig' }, h('b', { text: fmtN(v) }), h('span', { text: l }));
+  pg.append(pgGlass('pg-figs', h('div', { class: 'pg-hero' }, h('b', { text: fmtN(S.n) }), h('span', { text: 'entries, from ' + fmtMonth(S.t0) + ' to ' + fmtMonth(S.t1) })),
+    h('div', { class: 'pg-figrow' }, fig(S.notes, 'notes'), fig(S.records, 'turns of chats'), fig(S.words, 'words'), fig(S.folderCount, 'folders'), fig(S.linkCount, 'links'))));
+  // every month: how many entries were written in it
+  const m0 = pgMonthKey(S.t0), m1 = pgMonthKey(S.t1), NM = Math.max(1, m1 - m0 + 1), per = new Array(NM).fill(0);
+  for (let e = 0; e < S.n; e++) { const k = pgMonthKey(E[e].d) - m0; if (k >= 0 && k < NM) per[k]++; }
+  const mx = Math.max(1, ...per), nice = v => { const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }, step = nice(mx / 3), top = Math.ceil(mx / step) * step;
+  const plot = h('div', { class: 'pg-plot', role: 'img', 'aria-label': 'Entries each month, from ' + fmtMonth(S.t0) + ' to ' + fmtMonth(S.t1) + '. The busiest month had ' + fmtN(mx) + '.' }), cols = h('div', { class: 'pg-cols' }), xa = h('div', { class: 'pg-xa', 'aria-hidden': 'true' });
+  for (let v = step; v <= top + 1e-9; v += step) { const g = h('div', { class: 'pg-gl' }, h('span', { text: fmtN(v) })); g.style.bottom = (v / top * 100) + '%'; plot.append(g); }
+  per.forEach((n, k) => { const m = m0 + k, c = h('span', { 'data-tip': MONTHS_L[m % 12] + ' ' + Math.floor(m / 12) + '|' + fmtN(n) + (n === 1 ? ' entry' : ' entries') }), i = h('i'); i.style.height = (n / top * 100) + '%'; c.append(i); cols.append(c);
+    if (m % 12 === 0 || k === 0) { const y = h('span', { text: String(Math.floor(m / 12)) }); y.style.left = ((k + 0.5) / NM * 100) + '%'; if (k === 0 && m % 12 > 8) y.style.visibility = 'hidden'; xa.append(y); } });
+  plot.append(cols);
+  pg.append(pgGlass('pg-chart', h('div', { class: 'pg-h' }, h('b', { text: 'Entries each month' }), h('span', { text: 'The busiest, ' + fmtN(mx) })), plot, xa));
+  // the spaces (in their own colours), what the entries are, and who speaks in them
+  const bars = (title, fid, coloured, unit) => { const fd = Store.field(fid), c = Store.fieldColours(fid, theme(), cur.palette), ids = fd.vals.map((v, i) => i).filter(i => fd.vals[i].n).sort((a, b) => fd.vals[b].n - fd.vals[a].n), tot = ids.reduce((s, i) => s + fd.vals[i].n, 0) || 1, mx = Math.max(1, ...ids.map(i => fd.vals[i].n)), box = h('div', { class: 'pg-bars' });
+    ids.slice(0, 16).forEach(i => { const n = fd.vals[i].n, bar = h('i'), r = h('div', { class: 'pg-bar', 'data-tip': fd.vals[i].label + '|' + fmtN(n) + ', ' + (n / tot * 100).toFixed(n / tot < 0.1 ? 1 : 0) + '% of all' }, h('span', { text: fd.vals[i].label }), h('div', null, bar), h('em', { text: fmtN(n) })); bar.style.setProperty('--w', (n / mx * 100).toFixed(1) + '%'); if (coloured) bar.style.setProperty('--c', cssCol(c[i])); box.append(r); });
+    return pgGlass('pg-part', h('div', { class: 'pg-h' }, h('b', { text: title }), h('span', { text: fmtN(ids.length) + ' ' + unit[ids.length === 1 ? 0 : 1] })), box); };
+  const space = bars('By space', 'space', true, ['space', 'spaces']), kind = bars('By what it is', 'kind', false, ['kind', 'kinds']), who = bars('By speaker', 'speaker', false, ['speaker', 'speakers']);
+  pg.append(h('div', { class: 'pg-two' }, space, h('div', { class: 'pg-stack' }, kind, who)));
+  pgTip();
+}
+
+function pgLearn(pg) {
+  const steps = [['Turn it', 'Drag the sheet to turn it, scroll to move closer, and double-click a point to fly to it. Hold Shift while dragging to slide sideways.'], ['Read a point', 'Every point belongs to an entry. Click one and the entry opens on the right, with everything linked to it lit and joined by lines.'], ['Ask a question', 'The presets at the top of Properties each redraw the record to answer one question: Stream, Clock, Ranks and the rest.'], ['Build your own table', 'Pick a form, then choose what runs across and what runs down. Any two fields make a table, and every form is a way of laying that table out.'], ['Highlight', 'Click a label, or a row of the legend, to keep only that group lit. Click more labels to add them, and press Escape to let them all go.'], ['Keep a stretch of time', 'Drag across the timeline under the sheet to keep only those dates. Play replays the record growing from its first entry.'], ['Add your own', 'Add notes reads Markdown, text, Obsidian vaults and ChatGPT or Claude exports. Nothing is uploaded, and the record can be removed in one click.'], ['Connect your AI apps', 'Connect apps lets Claude, Codex and Cursor (and ChatGPT, through a tunnel) search your record, and files Claude Code and Codex sessions by themselves. Ask answers questions from your own entries with an AI you choose.'], ['Go in, and come back out', 'Scroll to zoom toward the pointer; up close, entries wear their titles. Click a group to light it and fly to it; click it twice, or press Enter, to dive in: the group alone, opened up by its folders, then its months, then its entries one by one. The trail across the top, or Escape, leads back out.'], ['Reach anything by name', 'Command-K (Control-K on Windows) opens a bar that finds every view, page, space and entry, saves the view you are looking at, and starts a tour that plays the views one after another. Threads, under Properties, draw each living file as a line of light through everything it draws on.']];
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const keys = s => { s = s.replace('Command-K (Control-K on Windows)', mac ? 'Command-K' : 'Control-K'); const out = [], re = /Command-K|Control-K|Escape|Enter|Shift/g; let i = 0, m; while ((m = re.exec(s))) { if (m.index > i) out.push(s.slice(i, m.index)); out.push(m[0] === 'Command-K' ? h('span', null, h('kbd', { text: '⌘' }), h('kbd', { text: 'K' })) : m[0] === 'Control-K' ? h('span', null, h('kbd', { text: 'Ctrl' }), h('kbd', { text: 'K' })) : h('kbd', { text: m[0] === 'Escape' ? 'Esc' : m[0] })); i = m.index + m[0].length; } if (i < s.length) out.push(s.slice(i)); return out; };
+  pgHead(pg, 'Learn', 'Ten things, in the order you are likely to want them.');
+  pg.append(h('ol', { class: 'pg-steps' }, steps.map((s, i) => h('li', { class: 'pg-glass pg-step' }, h('em', { text: String(i + 1) }), h('b', { text: s[0] }), h('p', null, ...keys(s[1]))))));
+}
+
 function setPage(id) {
   st.page = id; $$('.navlist [data-page]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.page === id)));
   const pg = $('#page'), on = id !== 'brain'; document.body.classList.toggle('paged', on); pg.hidden = !on; document.body.classList.remove('nav-open');
   if (!on) { requestAnimationFrame(() => { sizeCanvas(); refit(false); drawTimeline(); }); return; }
-  pg.textContent = ''; pg.scrollTop = 0; pg.classList.remove('ask', 'connect');
+  pg.textContent = ''; pg.scrollTop = 0; pg.classList.remove('ask', 'connect'); pg.classList.add('pv2');
+  { const rgb = c => c.map(v => Math.round(Math.max(0, Math.min(1, v > 1 ? v / 255 : v)) * 255)).join(' '); try { pg.style.setProperty('--pga', rgb(palBand(cur.palette, 1.4))); pg.style.setProperty('--pgb', rgb(palBand(cur.palette, 4.6))); } catch (e) { /* the set's own colours are not known yet */ } }
+  if (!document.getElementById('pgShade')) document.body.append(h('div', { id: 'pgShade', 'aria-hidden': 'true' }));
   const sp = Store.field('space'), gc = Store.fieldColours('space', theme(), cur.palette), E = S.rec.entries;
   const item = (e, small) => { const b = h('button', { type: 'button', class: 'item', onclick: () => { setPage('brain'); if (!st.open) openBrain(true); select(e, true); } }, h('i'), h('b', { text: E[e].t }), h('span', { text: fmtDate(E[e].d) }), h('small', { text: small || S.path[e].replace(/\//g, ' / ') })); b.style.setProperty('--c', cssCol(gc[sp.of[e]])); return b; };
   const pageList = (ids, key, small) => { const list = h('div', { class: 'list' }); let shown = 0; const more = h('button', { type: 'button', class: 'pill more' }), grow = () => { const to = Math.min(ids.length, shown + PAGE_N[key]); for (; shown < to; shown++) list.append(item(ids[shown], small && small(ids[shown]))); more.textContent = 'Show ' + Math.min(PAGE_N[key], ids.length - shown) + ' more'; more.hidden = shown >= ids.length; }; more.addEventListener('click', grow); grow(); pg.append(list, more); };
-  if (id === 'notes') {
-    const q = st.filter.query.toLowerCase(), ids = Array.from(S.byDate).reverse().filter(e => !S.layer[e] && (!q || S.search[e].indexOf(q) >= 0));
-    pg.append(h('h3', { text: 'Notes' }), h('p', { class: 'lede', text: fmtN(ids.length) + (q ? ' notes match “' + st.filter.query + '”.' : ' notes, newest first. The search box narrows this list too.') + ' Choose one to see where it sits in the atlas.' })); pageList(ids, 'notes');
-  } else if (id === 'living') {
-    const ids = E.map((e, i) => i).filter(i => E[i].k === 6).sort((a, b) => S.adj[b].length - S.adj[a].length);
-    pg.append(h('h3', { text: 'Living files' }), h('p', { class: 'lede', text: 'Overviews that Wit keeps current. Each one draws on the notes filed under it, and every line it draws in the atlas is one of those notes.' }));
-    if (ids.length) pageList(ids, 'living', e => 'Draws on ' + fmtN(S.adj[e].length) + ' entries, in ' + S.path[e].replace(/\//g, ' / ')); else pg.append(h('p', { class: 'fine', text: 'No overviews yet. They appear once a folder holds enough notes to summarise.' }));
-  } else if (id === 'write') {
-    const ti = h('input', { type: 'text', class: 'field', placeholder: 'Title', 'aria-label': 'Note title' }), tx = h('textarea', { class: 'field', placeholder: 'Write a note. It will be dated today, named, tagged and filed where it reads most at home.', 'aria-label': 'Note text' });
-    pg.append(h('h3', { text: 'Write' }), h('p', { class: 'lede', text: 'A note written here is filed like any other: the agents date it, name it, tag it and put it in the folder it reads most at home in.' }), ti, tx,
-      h('button', { type: 'button', class: 'pill solid', text: 'File this note', onclick: () => { $('#noteTitle').value = ti.value; $('#noteText').value = tx.value; if (!tx.value.trim() && !ti.value.trim()) { toast('Write something first.'); tx.focus(); return; } setPage('brain'); addTypedNote(); } }));
-  } else if (id === 'numbers') {
-    const num = (v, l) => h('div', { class: 'num' }, h('b', { text: typeof v === 'number' ? fmtN(v) : v }), h('span', { text: l }));
-    pg.append(h('h3', { text: 'Numbers' }), h('p', { class: 'lede', text: S.rec.sample ? 'The sample record, counted. It is invented.' : 'Your record, counted.' }), h('div', { class: 'nums' }, num(S.n, 'entries'), num(S.notes, 'notes'), num(S.records, 'turns of chats'), num(S.words, 'words'), num(S.folderCount, 'folders'), num(S.linkCount, 'links'), num(fmtMonth(S.t0), 'first entry'), num(fmtMonth(S.t1), 'latest entry')));
-    const bars = (title, fid) => { const fd = Store.field(fid), c = Store.fieldColours(fid, theme(), cur.palette), ids = fd.vals.map((v, i) => i).filter(i => fd.vals[i].n); if (!fd.F.time) ids.sort((a, b) => fd.vals[b].n - fd.vals[a].n); const mx = Math.max.apply(null, ids.map(i => fd.vals[i].n)), box = h('div', { class: 'rows' }); pg.append(h('p', { class: 'sec', text: title }), box); ids.slice(0, 16).forEach(i => { const r = h('div', { class: 'rowbar' }, h('span', { text: fd.vals[i].label }), h('span', null, h('i', { style: { display: 'block' } })), h('em', { text: fmtN(fd.vals[i].n) })); r.style.setProperty('--w', (fd.vals[i].n / mx * 100).toFixed(1) + '%'); r.style.setProperty('--c', cssCol(c[i])); box.append(r); }); };
-    bars('By space', 'space'); bars('By year', 'year'); bars('By what it is', 'kind'); bars('By speaker', 'speaker');
-  } else if (id === 'learn') {
-    const steps = [['Turn it', 'Drag the sheet to turn it, scroll to move closer, and double-click a point to fly to it. Hold Shift while dragging to slide sideways.'], ['Read a point', 'Every point belongs to an entry. Click one and the entry opens on the right, with everything linked to it lit and joined by lines.'], ['Ask a question', 'The presets at the top of Properties each redraw the record to answer one question: Stream, Clock, Ranks and the rest.'], ['Build your own table', 'Pick a form, then choose what runs across and what runs down. Any two fields make a table, and every form is a way of laying that table out.'], ['Highlight', 'Click a label, or a row of the legend, to keep only that group lit. Click more labels to add them, and press Escape to let them all go.'], ['Keep a stretch of time', 'Drag across the timeline under the sheet to keep only those dates. Play replays the record growing from its first entry.'], ['Add your own', 'Add notes reads Markdown, text, Obsidian vaults and ChatGPT or Claude exports. Nothing is uploaded, and the record can be removed in one click.'], ['Connect your AI apps', 'Connect apps lets Claude, Codex and Cursor (and ChatGPT, through a tunnel) search your record, and files Claude Code and Codex sessions by themselves. Ask answers questions from your own entries with an AI you choose.'], ['Go in, and come back out', 'Scroll to zoom toward the pointer; up close, entries wear their titles. Click a group to light it and fly to it; click it twice, or press Enter, to dive in: the group alone, opened up by its folders, then its months, then its entries one by one. The trail across the top, or Escape, leads back out.'], ['Reach anything by name', 'Command-K (Control-K on Windows) opens a bar that finds every view, page, space and entry, saves the view you are looking at, and starts a tour that plays the views one after another. Threads, under Properties, draw each living file as a line of light through everything it draws on.']];
-    pg.append(h('h3', { text: 'Learn' }), h('p', { class: 'lede', text: 'Ten things, in the order you are likely to want them.' }), h('ol', { class: 'steps' }, steps.map(s => h('li', null, h('b', { text: s[0] }), h('span', { text: s[1] })))));
-  } else if (id === 'ask') renderAsk(pg);
+  if (id === 'notes') pgNotes(pg);
+  else if (id === 'living') pgLiving(pg);
+  else if (id === 'write') pgWrite(pg);
+  else if (id === 'numbers') pgNumbers(pg);
+  else if (id === 'learn') pgLearn(pg);
+  else if (id === 'ask') renderAsk(pg);
   else if (id === 'connect') renderConnect(pg);
 }
 
@@ -15794,7 +15890,7 @@ function paintAnswer() { const el = $('#askAnswer'); if (!el) return; if (askSta
 
 function renderAsk(pg) {
   pg.classList.add('ask');
-  pg.append(h('h3', { text: 'Ask' }), h('p', { class: 'lede', text: 'Ask about your own notes and chats. Wit finds the entries that match; an AI you choose answers from those entries and shows which ones it used.' }));
+  pgHead(pg, 'Ask', 'Ask about your own notes and chats. Wit finds the entries that match, and an AI you choose answers from those entries and shows which ones it used.');
   const ta = h('textarea', { class: 'field cx-ta', id: 'askQ', placeholder: 'What did I decide about the garden? When was I most into sourdough?', 'aria-label': 'Your question' });
   ta.value = askState.q;
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runAsk(ta.value); } });
@@ -15827,7 +15923,7 @@ function renderAskBody() {
   if (!aiReady()) el.append(h('p', { class: 'fine', text: 'No AI is switched on, so here are the entries that match. Choose an AI below to get a written answer.' }));
   if (askState.hits.length) {
     const gc = Store.fieldColours('space', theme(), cur.palette), sp = Store.field('space'), list = h('div', { class: 'list' });
-    askState.hits.forEach((i, n) => { const b = h('button', { type: 'button', class: 'item', onclick: () => citeTo(n + 1) }, h('i'), h('b', { text: '[' + (n + 1) + '] ' + E[i].t }), h('span', { text: fmtDate(E[i].d) }), h('small', { text: S.path[i].replace(/\//g, ' / ') + ' · ' + (SRC_ALL[E[i].s] || 'Other chats') })); b.style.setProperty('--c', cssCol(gc[sp.of[i]])); list.append(b); });
+    askState.hits.forEach((i, n) => { const b = h('button', { type: 'button', class: 'item', onclick: () => citeTo(n + 1) }, h('i'), h('b', null, h('em', { class: 'ix', text: String(n + 1) }), E[i].t), h('span', { text: fmtDate(E[i].d) }), h('small', { text: S.path[i].replace(/\//g, ' / ') + ' · ' + (SRC_ALL[E[i].s] || 'Other chats') })); b.style.setProperty('--c', cssCol(gc[sp.of[i]])); list.append(b); });
     el.append(h('p', { class: 'sec', text: aiReady() && askState.text ? 'Answered from these entries' : 'Entries that match' }), list,
       h('div', { class: 'row', style: { justifyContent: 'flex-start', marginTop: '12px' } }, h('button', { type: 'button', class: 'pill', text: 'Show them in the atlas', onclick: () => { const set = new Uint8Array(S.n); for (const i of askState.hits) set[i] = 1; st.filter.set = set; setPage('brain'); if (!st.open) openBrain(true); refilter(); } })));
   } else if (!askState.error && !askState.running) el.append(h('p', { class: 'fine', text: 'Nothing in your record matches those words.' }));
@@ -17344,6 +17440,202 @@ if (/[?&]debug/.test(location.search)) window.__mf = { setPal: p => show({ palet
 
 }); });
 </script>
+
+<style id="pages-v2">
+html body.app #page.pv2{--pg2:rgba(255,255,255,.64);--pg3:rgba(255,255,255,.42);font-family:var(--font);color:#fff;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+#pgShade{display:none}
+@media (min-width:1181px){
+html body.app.q #page.pv2{left:0!important;right:0!important;top:0!important;bottom:0!important;z-index:1;padding:112px 44px 120px!important;border-radius:0!important;background:#000!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important}
+html body.app.q #page.pv2::before{content:"";position:fixed;left:0;right:0;top:0;height:560px;z-index:-1;pointer-events:none;background:radial-gradient(52% 100% at 16% -8%,rgb(var(--pga,120 140 255)/.10),transparent 72%),radial-gradient(44% 80% at 64% -14%,rgb(var(--pgb,255 150 120)/.06),transparent 70%)}
+html body.app.q.paged #lookBtn,html body.app.q.paged .bar.low #playBtn{display:none!important}
+html body.app.q.paged #pgShade{display:block;position:fixed;left:0;right:0;top:0;height:76px;z-index:2;pointer-events:none;background:linear-gradient(#000 0,#000 58px,rgba(0,0,0,0))}
+html body.app.q #page.pv2 .pg-month{position:sticky;top:62px;background:linear-gradient(#0b0b0c 72%,rgba(11,11,12,0))}
+}
+
+/* the head of a page */
+html body.app #page.pv2 .pg-head{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;max-width:1480px;margin:0 0 34px}
+html body.app #page.pv2 .pg-title{margin:0;padding:0;font:600 48px/1.02 var(--font);letter-spacing:-.034em;color:#fff}
+html body.app #page.pv2 .pg-lede{margin:14px 0 0;max-width:60ch;font:400 15.5px/1.55 var(--font);letter-spacing:-.004em;color:var(--pg2)}
+
+/* the glass, and its light round the edge where the pointer is */
+html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm){position:relative;isolation:isolate;border:0;border-radius:24px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075),inset 0 1px 0 rgba(255,255,255,.12)}
+html body.app #page.pv2.ask .askbox{position:relative;isolation:isolate}
+html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm)::before,html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .35s ease}
+html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm)::before{z-index:-1;background:radial-gradient(320px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.06),rgba(255,255,255,.015) 45%,transparent 70%)}
+html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm)::after{z-index:6;padding:1px;background:radial-gradient(190px circle at var(--mx,50%) var(--my,0%),rgba(255,226,190,.9),rgba(255,170,96,.5) 22%,rgba(120,170,255,.45) 42%,rgba(160,120,255,.2) 58%,transparent 74%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm):hover::before,html body.app #page.pv2 :is(.pg-glass,.ilist,.answer,.card.confirm):hover::after{opacity:1}
+
+/* pills, and the plain words above a part of a page */
+html body.app #page.pv2 :is(.pg-pill,.pill){display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;min-width:0;padding:0 18px;border:0;border-radius:99px;background:rgba(255,255,255,.1);box-shadow:none;color:#fff;font:600 13px/1 var(--font);letter-spacing:-.004em;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background .2s,color .2s}
+html body.app #page.pv2 :is(.pg-pill,.pill):hover{background:rgba(255,255,255,.17)}
+html body.app #page.pv2 :is(.pg-pill,.pill).solid{background:#fff;color:#000}
+html body.app #page.pv2 :is(.pg-pill,.pill).solid:hover{background:rgba(255,255,255,.86)}
+html body.app #page.pv2 :is(.pg-pill,.pill)[disabled]{opacity:.34;pointer-events:none}
+html body.app #page.pv2 .pill.sm{height:30px;padding:0 13px;font-size:12.5px}
+html body.app #page.pv2 .pill.icon.sm{width:30px;padding:0}
+html body.app #page.pv2 .sec{display:block;margin:34px 0 12px;padding:0;font:600 13px/1.3 var(--font);letter-spacing:-.003em;text-transform:none;color:rgba(255,255,255,.5)}
+html body.app #page.pv2 .fine{margin:10px 0 0;font:400 12.5px/1.5 var(--font);letter-spacing:0;color:var(--pg3)}
+html body.app #page.pv2 .pg-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 18px}
+html body.app #page.pv2 .pg-h b{font:600 15px/1.25 var(--font);letter-spacing:-.012em;color:#fff}
+html body.app #page.pv2 .pg-h span{font:500 12.5px/1.25 var(--font);color:var(--pg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+html body.app #page.pv2 kbd{display:inline-block;min-width:22px;height:21px;padding:0 6px;margin:0 1px;border-radius:6px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -1px 0 rgba(255,255,255,.05);font:600 11.5px/21px var(--font);letter-spacing:0;color:#fff;text-align:center;vertical-align:1px}
+
+/* spaces to narrow a list to */
+html body.app #page.pv2 .pg-chips{display:flex;flex-wrap:wrap;gap:6px;max-width:1480px;margin:0 0 16px}
+html body.app #page.pv2 .pg-chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:0;border-radius:99px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.74);font:600 12.5px/1 var(--font);letter-spacing:-.003em;cursor:pointer;transition:background .2s,color .2s}
+html body.app #page.pv2 .pg-chip i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+html body.app #page.pv2 .pg-chip em{font-style:normal;font-weight:500;color:rgba(255,255,255,.38);font-variant-numeric:tabular-nums}
+html body.app #page.pv2 .pg-chip:hover{background:rgba(255,255,255,.11);color:#fff}
+html body.app #page.pv2 .pg-chip[aria-pressed="true"]{background:#fff;color:#000}
+html body.app #page.pv2 .pg-chip[aria-pressed="true"] em{color:rgba(0,0,0,.42)}
+
+/* Notes: one sheet, a heading for every month */
+html body.app #page.pv2 .pg-list{max-width:1480px;padding:6px 8px 10px}
+html body.app #page.pv2 .pg-month{position:relative;z-index:2;display:flex;align-items:baseline;justify-content:space-between;margin:0 -8px;padding:22px 24px 10px;background:none;font:600 13px/1.2 var(--font);letter-spacing:-.003em;color:#fff}
+html body.app #page.pv2 .pg-month:first-child{padding-top:14px;border-radius:24px 24px 0 0}
+html body.app #page.pv2 .pg-month span{font-weight:500;color:var(--pg3);font-variant-numeric:tabular-nums}
+html body.app #page.pv2 .pg-row{position:relative;display:grid;grid-template-columns:7px minmax(0,max-content) minmax(0,1fr) auto;align-items:center;gap:0 14px;width:100%;height:44px;margin:0;padding:0 16px;border:0;border-radius:12px;background:none;box-shadow:none;text-align:left;color:#fff;font:inherit;cursor:pointer;transition:background .15s}
+html body.app #page.pv2 .pg-row::before{content:"";position:absolute;left:37px;right:16px;top:0;height:1px;background:rgba(255,255,255,.06)}
+html body.app #page.pv2 .pg-month+.pg-row::before,html body.app #page.pv2 .pg-row:hover::before,html body.app #page.pv2 .pg-row:hover+.pg-row::before{opacity:0}
+html body.app #page.pv2 .pg-row:hover{background:rgba(255,255,255,.055)}
+html body.app #page.pv2 .pg-row:focus-visible{outline:0;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+html body.app #page.pv2 .pg-row i{width:7px;height:7px;border-radius:50%;background:var(--c,rgba(255,255,255,.4))}
+html body.app #page.pv2 .pg-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 14.5px/1.2 var(--font);letter-spacing:-.008em;color:#fff}
+html body.app #page.pv2 .pg-row small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 13px/1.2 var(--font);color:var(--pg3)}
+html body.app #page.pv2 .pg-row span{font:500 12.5px/1.2 var(--font);color:var(--pg3);font-variant-numeric:tabular-nums;text-align:right;min-width:52px}
+html body.app #page.pv2 .pg-none{padding:44px 24px;text-align:center;font:400 14px/1.5 var(--font);color:var(--pg2)}
+html body.app #page.pv2 .pg-more{display:flex;margin:12px auto 4px}
+
+/* Living files: a card for each, and when what it draws on was written */
+html body.app #page.pv2 .pg-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;max-width:1480px}
+html body.app #page.pv2 .pg-card{display:flex;flex-direction:column;align-items:stretch;width:100%;min-height:214px;margin:0;padding:20px 22px 16px;text-align:left;color:#fff;font:inherit;cursor:pointer;transition:background .25s}
+html body.app #page.pv2 .pg-card:hover{background:rgba(255,255,255,.065)}
+html body.app #page.pv2 .pg-card:focus-visible{outline:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+html body.app #page.pv2 .pg-cm{display:flex;align-items:center;gap:8px;font:500 12.5px/1 var(--font);color:var(--pg3)}
+html body.app #page.pv2 .pg-cm i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+html body.app #page.pv2 .pg-cm span{color:rgba(255,255,255,.7)}
+html body.app #page.pv2 .pg-cm time{margin-left:auto;font-variant-numeric:tabular-nums}
+html body.app #page.pv2 .pg-card>b{display:block;margin:18px 0 6px;font:600 18px/1.25 var(--font);letter-spacing:-.018em;color:#fff}
+html body.app #page.pv2 .pg-card>p{margin:0;font:400 13.5px/1.45 var(--font);color:var(--pg2)}
+html body.app #page.pv2 .pg-strip{display:flex;align-items:flex-end;gap:2px;height:38px;margin-top:auto;padding-top:22px;box-sizing:content-box;border-bottom:1px solid rgba(255,255,255,.12)}
+html body.app #page.pv2 .pg-strip i{flex:1;min-width:0;background:var(--c);opacity:.8;border-radius:1.5px 1.5px 0 0}
+html body.app #page.pv2 .pg-sx{display:flex;justify-content:space-between;margin-top:8px;font:500 11.5px/1 var(--font);color:var(--pg3);font-variant-numeric:tabular-nums}
+
+/* Write: a sheet to write on */
+html body.app #page.pv2 .pg-write{max-width:780px;padding:28px 32px 18px}
+html body.app #page.pv2 .pg-write:focus-within{background:rgba(255,255,255,.055)}
+html body.app #page.pv2 .pg-wt{display:block;width:100%;max-width:none;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:0;outline:0;background:none;box-shadow:none;color:#fff;font:600 28px/1.25 var(--font);letter-spacing:-.024em}
+html body.app #page.pv2 .pg-wx{display:block;width:100%;max-width:none;min-height:320px;margin:0;padding:0;border:0;border-radius:0;outline:0;resize:none;background:none;box-shadow:none;color:rgba(255,255,255,.92);font:400 16.5px/1.7 var(--font);letter-spacing:-.006em;overflow:hidden}
+html body.app #page.pv2 :is(.pg-wt,.pg-wx)::placeholder{color:rgba(255,255,255,.28)}
+html body.app #page.pv2 .pg-rule{height:1px;margin:18px 0 18px;background:rgba(255,255,255,.08)}
+html body.app #page.pv2 .pg-wf{display:flex;align-items:center;gap:16px;margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);font:500 12.5px/1 var(--font);color:var(--pg3);font-variant-numeric:tabular-nums}
+html body.app #page.pv2 .pg-wf .pg-fill{flex:1}
+html body.app #page.pv2 .pg-wnote{max-width:780px}
+
+/* Numbers */
+html body.app #page.pv2 .pg-figs{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,3fr);max-width:1480px;margin:0 0 14px}
+html body.app #page.pv2 .pg-hero{padding:28px 30px 26px;box-shadow:1px 0 0 rgba(255,255,255,.07)}
+html body.app #page.pv2 .pg-hero b{display:block;font:600 60px/1 var(--font);letter-spacing:-.045em;color:#fff}
+html body.app #page.pv2 .pg-hero span{display:block;margin-top:14px;font:400 13.5px/1.45 var(--font);color:var(--pg2)}
+html body.app #page.pv2 .pg-figrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+html body.app #page.pv2 .pg-fig{display:flex;flex-direction:column;justify-content:flex-end;padding:28px 22px 26px}
+html body.app #page.pv2 .pg-fig+.pg-fig{box-shadow:-1px 0 0 rgba(255,255,255,.07)}
+html body.app #page.pv2 .pg-fig b{font:600 27px/1 var(--font);letter-spacing:-.028em;color:#fff}
+html body.app #page.pv2 .pg-fig span{margin-top:12px;font:500 12.5px/1.3 var(--font);color:var(--pg3)}
+html body.app #page.pv2 .pg-chart{max-width:1480px;margin:0 0 14px;padding:24px 28px 20px}
+html body.app #page.pv2 .pg-plot{position:relative;height:210px;margin-left:46px}
+html body.app #page.pv2 .pg-gl{position:absolute;left:0;right:0;height:1px;background:rgba(255,255,255,.07)}
+html body.app #page.pv2 .pg-gl span{position:absolute;right:calc(100% + 12px);top:-7px;font:500 11.5px/14px var(--font);color:var(--pg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+html body.app #page.pv2 .pg-cols{position:absolute;inset:0;display:flex;align-items:stretch;justify-content:space-between}
+html body.app #page.pv2 .pg-cols>span{flex:1;min-width:0;max-width:30px;display:flex;align-items:flex-end;justify-content:center;padding:0 1px;cursor:default}
+html body.app #page.pv2 .pg-cols>span>i{display:block;width:72%;max-width:24px;background:linear-gradient(rgb(var(--pga,190 200 255)/.95),rgb(var(--pga,190 200 255)/.55));border-radius:2px 2px 0 0;transition:filter .12s}
+html body.app #page.pv2 .pg-cols>span:hover>i{filter:brightness(1.35) saturate(.8)}
+html body.app #page.pv2 .pg-xa{position:relative;height:26px;margin-left:46px;border-top:1px solid rgba(255,255,255,.16)}
+html body.app #page.pv2 .pg-xa span{position:absolute;top:9px;transform:translateX(-50%);font:500 11.5px/1 var(--font);color:var(--pg3);font-variant-numeric:tabular-nums}
+html body.app #page.pv2 .pg-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;max-width:1480px;align-items:start}
+html body.app #page.pv2 .pg-stack{display:grid;gap:14px}
+html body.app #page.pv2 .pg-part{padding:24px 22px 18px}
+html body.app #page.pv2 .pg-part .pg-h{padding:0 6px}
+html body.app #page.pv2 .pg-bars{display:grid;gap:1px}
+html body.app #page.pv2 .pg-bar{display:grid;grid-template-columns:minmax(0,128px) minmax(0,1fr) 64px;align-items:center;gap:14px;height:30px;padding:0 6px;border-radius:9px;cursor:default}
+html body.app #page.pv2 .pg-bar:hover{background:rgba(255,255,255,.045)}
+html body.app #page.pv2 .pg-bar>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 13.5px/1 var(--font);color:rgba(255,255,255,.86)}
+html body.app #page.pv2 .pg-bar>div>i{display:block;height:6px;width:var(--w);min-width:2px;border-radius:0 3px 3px 0;background:var(--c,rgba(255,255,255,.66))}
+html body.app #page.pv2 .pg-bar>em{font:500 12.5px/1 var(--font);font-style:normal;color:var(--pg3);text-align:right;font-variant-numeric:tabular-nums}
+#pgTip{position:fixed;z-index:60;left:0;top:0;pointer-events:none;padding:9px 12px;border-radius:12px;background:rgba(30,30,32,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 12px 32px rgba(0,0,0,.45);font:500 12.5px/1.4 var(--font);color:rgba(255,255,255,.62);white-space:nowrap;opacity:0;transition:opacity .12s}
+#pgTip b{display:block;font-weight:600;color:#fff}
+#pgTip.on{opacity:1}
+
+/* Learn */
+html body.app #page.pv2 .pg-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1180px;margin:0;padding:0;list-style:none;counter-reset:none}
+html body.app #page.pv2 .pg-step{display:block;padding:24px 26px 24px}
+html body.app #page.pv2 .pg-step::marker{content:none}
+html body.app #page.pv2 .pg-step>em{display:block;font:600 12.5px/1 var(--font);font-style:normal;color:var(--pg3);font-variant-numeric:tabular-nums}
+html body.app #page.pv2 .pg-step>b{display:block;margin:16px 0 8px;font:600 17px/1.25 var(--font);letter-spacing:-.016em;color:#fff}
+html body.app #page.pv2 .pg-step>p{margin:0;font:400 14px/1.62 var(--font);color:var(--pg2)}
+
+/* Ask: the box to write a question in, the AI that answers, and the answer */
+html body.app #page.pv2.ask .askbox{display:block;max-width:820px;margin:0 0 8px;padding:20px 14px 14px 24px;border-radius:26px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.085),inset 0 1px 0 rgba(255,255,255,.14)}
+html body.app #page.pv2.ask .askbox:focus-within{background:rgba(255,255,255,.065)}
+html body.app #page.pv2.ask .askbox textarea{display:block;width:100%;min-height:72px;max-height:260px;margin:0;padding:2px 8px 10px 0;border:0;outline:0;resize:none;background:none;box-shadow:none;color:#fff;font:400 17px/1.55 var(--font);letter-spacing:-.008em}
+html body.app #page.pv2.ask .askbox textarea::placeholder{color:rgba(255,255,255,.34)}
+html body.app #page.pv2 #askSetup,html body.app #page.pv2 #askBody{max-width:820px}
+html body.app #page.pv2 #askBody:not(:empty){margin-top:26px}
+html body.app #page.pv2 :is(.seg2){display:inline-grid;grid-auto-flow:column;gap:0;margin:0 0 2px;padding:3px;border-radius:99px;background:rgba(255,255,255,.07);box-shadow:none}
+html body.app #page.pv2 .seg2 button{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 16px;border:0;border-radius:99px;background:none;box-shadow:none;font:600 13px/32px var(--font);letter-spacing:-.003em;color:rgba(255,255,255,.55);transition:color .2s,background .25s}
+html body.app #page.pv2 .seg2 button:hover{color:#fff}
+html body.app #page.pv2 .seg2 button[aria-pressed="true"]{background:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.14);color:#fff}
+html body.app #page.pv2 .seg2 .lw.sm{margin:0}
+html body.app #page.pv2 .inline{display:flex;gap:8px;align-items:center;max-width:620px;margin:14px 0 0}
+html body.app #page.pv2 .inline .cap{flex:none;width:52px;font:500 13px/1 var(--font);color:var(--pg2)}
+html body.app #page.pv2 :is(input.field,.inline input){flex:1;height:40px;min-height:0;margin:0;padding:0 14px;border:0;border-radius:12px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:#fff;font:400 14px/40px var(--font);outline:0}
+html body.app #page.pv2 :is(input.field,.inline input):focus{background:rgba(255,255,255,.085);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+html body.app #page.pv2 .linkbtn{padding:0;border:0;background:none;color:#fff;font:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.35);cursor:pointer}
+html body.app #page.pv2 .answer{max-width:820px;margin:0 0 6px;padding:26px 30px;font:400 16px/1.68 var(--font);letter-spacing:-.006em;color:rgba(255,255,255,.92)}
+html body.app #page.pv2 .answer p{margin:0 0 12px} html body.app #page.pv2 .answer p:last-child{margin:0}
+html body.app #page.pv2 .cite{display:inline-grid;place-items:center;min-width:18px;height:18px;margin:0 2px;padding:0 5px;border-radius:9px;background:rgba(255,255,255,.12);font:600 10.5px/18px var(--font);color:#fff;vertical-align:2px;cursor:pointer}
+html body.app #page.pv2 .cite:hover{background:rgba(255,255,255,.24)}
+html body.app #page.pv2 .card.confirm{display:grid;gap:12px;max-width:820px;margin:0 0 16px;padding:22px 26px}
+html body.app #page.pv2 .card.confirm>b{font:600 16px/1.3 var(--font);letter-spacing:-.012em}
+html body.app #page.pv2 .card.confirm>p{margin:0;font:400 14px/1.55 var(--font);color:var(--pg2)}
+html body.app #page.pv2 .err{margin:0 0 14px;font:500 13.5px/1.5 var(--font);color:#ff9d8f}
+html body.app #page.pv2 #askBody .list{display:block;max-width:820px;padding:6px 8px;border-radius:24px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075),inset 0 1px 0 rgba(255,255,255,.12)}
+html body.app #page.pv2 #askBody .item{position:relative;display:grid;grid-template-columns:7px minmax(0,1fr) auto;gap:3px 14px;align-items:center;width:100%;margin:0;padding:12px 16px;border:0;border-radius:12px;background:none;text-align:left;color:#fff;cursor:pointer}
+html body.app #page.pv2 #askBody .item+.item::before{content:"";position:absolute;left:37px;right:16px;top:0;height:1px;background:rgba(255,255,255,.06)}
+html body.app #page.pv2 #askBody .item:hover{background:rgba(255,255,255,.055)}
+html body.app #page.pv2 #askBody .item:hover::before,html body.app #page.pv2 #askBody .item:hover+.item::before{opacity:0}
+html body.app #page.pv2 #askBody .item i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+html body.app #page.pv2 #askBody .item b{font:500 14.5px/1.3 var(--font);letter-spacing:-.008em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body.app #page.pv2 #askBody .item span{font:500 12.5px/1 var(--font);color:var(--pg3);font-variant-numeric:tabular-nums}
+html body.app #page.pv2 #askBody .item small{grid-column:2/4;font:400 12.5px/1.3 var(--font);color:var(--pg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body.app #page.pv2 #askBody .row{display:flex;gap:8px;margin-top:14px}
+html body.app #page.pv2 #askBody .item b .ix{display:inline-grid;place-items:center;min-width:20px;height:20px;margin:0 10px 0 0;padding:0 6px;border-radius:10px;background:rgba(255,255,255,.1);font:600 11px/20px var(--font);font-style:normal;color:#fff;vertical-align:1px;font-variant-numeric:tabular-nums}
+
+/* Connect apps, in the same parts */
+html body.app #page.pv2.connect .chero{max-width:1480px;margin:0 0 40px}
+html body.app #page.pv2.connect .chero h3{font:600 48px/1.02 var(--font);letter-spacing:-.034em;margin:0 0 14px}
+html body.app #page.pv2.connect .chero .lede{font:400 15.5px/1.55 var(--font);color:var(--pg2);max-width:52ch}
+html body.app #page.pv2 .cf{height:30px;padding:0 13px 0 11px;border-radius:99px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.74);font:600 12.5px/1 var(--font)}
+html body.app #page.pv2 .ihead{max-width:880px;margin:0 0 14px}
+html body.app #page.pv2 .ihead h4{font:600 17px/1.3 var(--font);letter-spacing:-.014em;margin:0 0 4px;color:#fff}
+html body.app #page.pv2 .ihead p{font:400 13.5px/1.45 var(--font);color:var(--pg3)}
+html body.app #page.pv2 .ilist{max-width:880px;margin:0 0 40px;padding:4px 0}
+html body.app #page.pv2 .irow{padding:14px 18px 14px 20px}
+html body.app #page.pv2 .irow+.irow{border-top:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+html body.app #page.pv2 .nm b{font:600 14.5px/1.3 var(--font);letter-spacing:-.008em}
+html body.app #page.pv2 .ds{font:400 13px/1.45 var(--font);color:var(--pg3)}
+html body.app #page.pv2 .pillst{font:500 11.5px/20px var(--font);background:rgba(255,255,255,.07)}
+html body.app #page.pv2 .how{max-width:880px;border:0;border-radius:24px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075),inset 0 1px 0 rgba(255,255,255,.12)}
+html body.app #page.pv2 .how>div+div{border-left-color:rgba(255,255,255,.07)}
+html body.app #page.pv2 .ifoot{border-top:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);font:400 12.5px/1.45 var(--font)}
+html body.app #page.pv2 .code{border-radius:12px;background:rgba(0,0,0,.4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+
+/* narrower windows */
+@media (max-width:1180px){html body.app #page.pv2 .pg-figs{grid-template-columns:1fr}html body.app #page.pv2 .pg-hero{box-shadow:0 1px 0 rgba(255,255,255,.07)}html body.app #page.pv2 .pg-two{grid-template-columns:1fr}}
+@media (max-width:860px){html body.app #page.pv2 .pg-steps{grid-template-columns:1fr}html body.app #page.pv2 .pg-figrow{grid-template-columns:repeat(2,minmax(0,1fr))}html body.app #page.pv2 .pg-fig:nth-child(odd){box-shadow:none}html body.app #page.pv2 .pg-fig{padding:20px 22px}html body.app #page.pv2 .pg-row small{display:none}html body.app #page.pv2 .pg-row{grid-template-columns:7px minmax(0,1fr) auto}}
+@media (max-width:640px){html body.app #page.pv2 .pg-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}html body.app #page.pv2 .pg-chips::-webkit-scrollbar{display:none}html body.app #page.pv2 .pg-chip{flex:none}html body.app #page.pv2 .pg-chart{padding:20px 16px 16px}html body.app #page.pv2 .pg-cols>span{padding:0}html body.app #page.pv2 .pg-cols>span>i{width:100%;border-radius:1px 1px 0 0}html body.app #page.pv2 .pg-wf>span:first-child,html body.app #page.pv2 .pg-wf>span:nth-child(4){display:none}html body.app #page.pv2 .pg-wf .pg-pill{flex:none}html body.app #page.pv2 .pg-list{padding:4px 4px 8px}html body.app #page.pv2 .pg-row{padding:0 12px}html body.app #page.pv2 .pg-row::before{left:33px;right:12px}html body.app #page.pv2 .pg-title{font-size:34px}html body.app #page.pv2 .pg-head{margin-bottom:24px}html body.app #page.pv2 .pg-hero b{font-size:44px}html body.app #page.pv2 .pg-write{padding:22px 20px 16px}html body.app #page.pv2 .pg-bar{grid-template-columns:minmax(0,96px) minmax(0,1fr) 54px}html body.app #page.pv2 .pg-plot,html body.app #page.pv2 .pg-xa{margin-left:38px}}
+@media (prefers-reduced-motion:reduce){html body.app #page.pv2 *{transition:none!important}}
+</style>
 <script>
 /* usewit.dev only: work offline, and offer to install Wit as an app where the browser allows it */
 (function () {
